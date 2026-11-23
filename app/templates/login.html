@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block content %}
+<form method="post" action="/login" class="panel narrow">
+  <h1>Sign in</h1>
+  <p class="muted">We'll email you a 6-digit code. Only NUST addresses work
+    ({% for d in domains %}@{{ d }}{% if not loop.last %}, {% endif %}{% endfor %} and their school subdomains).</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+  <label>NUST email<input type="email" name="email" required autocomplete="email" placeholder="you@seecs.edu.pk"></label>
+  <button class="btn">Send code</button>
+</form>
+{% endblock %}

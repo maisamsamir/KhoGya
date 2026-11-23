@@ -1,0 +1,73 @@
+{% extends "base.html" %}{% block title %}Match{% endblock %}
+{% block content %}
+{% set mine = m.lost if role == 'owner' else m.found %}
+{% set other = m.found if role == 'owner' else m.lost %}
+<p><a href="/reports/{{ mine.id }}">← Back to your report "{{ mine.title }}"</a></p>
+<div class="panel">
+  <div class="row-between"><h1>{{ other.title }}</h1><div class="pct big" style="--p: {{ (m.score * 100)|round|int }}">{{ (m.score * 100)|round|int }}%</div></div>
+  <span class="tag">{{ m.status|replace('_', ' ') }}</span>
+  {% if role == 'owner' %}
+    <p class="muted">Found {{ other.time_from|dt }} at {{ describe_place(other.loc_from) }}{% if other.place_note %} ({{ other.place_note }}){% endif %}.</p>
+    <p>{{ other.description }}</p>
+    {% if other.photos %}<div class="thumbs">{% for p in other.photos %}<img src="/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
+    <h3>Why we think it's a match</h3>
+    <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
+  {% else %}
+    <p class="muted">Lost {{ other.time_from|dt }} to {{ other.time_to|dt }} around {{ describe_place(other.loc_from, other.loc_to) }}.</p>
+    <p><b>Their description:</b> {{ other.description or '(none)' }}</p>
+    <p><b>Detail they gave to prove it's theirs:</b> {{ m.claim_note }}</p>
+    {% if other.photos %}<div class="thumbs">{% for p in other.photos %}<img src="/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
+  {% endif %}
+</div>
+
+{% if role == 'owner' and m.status == 'suggested' %}
+<form method="post" action="/matches/{{ m.id }}/claim" class="panel">
+  <h2>Is this yours?</h2>
+  <p class="muted">Tell the finder one detail only the owner would know (a sticker, a scratch, the lock screen, what's inside). They'll check it before contacts are shared.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <textarea name="proof" rows="3" required minlength="5" maxlength="1000"></textarea>
+  <div class="actions"><button class="btn">Yes, it's mine</button>
+    <button class="btn ghost" formaction="/matches/{{ m.id }}/reject" formnovalidate>Not mine</button></div>
+</form>
+{% elif role == 'owner' and m.status == 'claimed' %}
+<div class="panel"><p>Waiting for the finder to confirm. You'll be notified.</p></div>
+{% elif role == 'finder' and m.status == 'claimed' %}
+<form method="post" action="/matches/{{ m.id }}/confirm" class="panel">
+  <h2>Does this match the item you found?</h2>
+  <p class="muted">If you confirm, you'll both see each other's name, email and phone to arrange the handover.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="actions"><button class="btn">Yes, give contact details</button>
+    <button class="btn ghost" formaction="/matches/{{ m.id }}/decline">No, details don't match</button></div>
+</form>
+{% endif %}
+
+{% if contacts_shared %}
+<div class="panel contact">
+  <h2>Contact</h2>
+  <p><b>{{ other.user.name }}</b> · <a href="mailto:{{ other.user.email }}">{{ other.user.email }}</a>{% if other.user.phone %} · <a href="tel:{{ other.user.phone }}">{{ other.user.phone }}</a>{% endif %}</p>
+  {% if m.found.kept_at %}<p class="muted">Item is currently: {{ m.found.kept_at }}</p>{% endif %}
+</div>
+{% endif %}
+
+{% if m.status == 'confirmed' %}
+  {% set i_confirmed = m.owner_confirmed if role == 'owner' else m.finder_confirmed %}
+  {% if not i_confirmed %}
+  <form method="post" action="/matches/{{ m.id }}/handover" class="panel">
+    <h2>{{ 'Log the handover' if not (m.owner_confirmed or m.finder_confirmed) else 'Confirm the handover' }}</h2>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid2">
+      <label>Where<input name="place" value="{{ m.handover_place }}" placeholder="e.g. SEECS reception"></label>
+      <label>When<input type="datetime-local" name="when" value="{{ m.handover_at.isoformat(timespec='minutes') if m.handover_at else '' }}"></label>
+    </div>
+    <label>Note (optional)<input name="note" maxlength="300"></label>
+    <button class="btn">{{ 'I received my item' if role == 'owner' else 'I handed it over' }}</button>
+  </form>
+  {% else %}
+  <div class="panel"><p>You've confirmed the handover. Waiting for the other person.</p></div>
+  {% endif %}
+{% endif %}
+
+<details class="panel log"><summary>History</summary>
+  <ol>{% for e in logs %}<li><small>{{ e.created_at|dt }}</small> {{ e.action|replace('_', ' ') }}{% if e.note %}: {{ e.note }}{% endif %}</li>{% endfor %}</ol>
+</details>
+{% endblock %}

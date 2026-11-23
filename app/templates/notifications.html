@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Notifications{% endblock %}
+{% block content %}
+<h1>Notifications</h1>
+{% if notes %}
+<ul class="notes">
+  {% for n in notes %}<li class="{{ 'unread' if not n.read }}"><a href="{{ n.link }}">{{ n.text }}</a><small>{{ n.created_at|dt }}</small></li>{% endfor %}
+</ul>
+{% else %}<p class="muted">Nothing yet.</p>{% endif %}
+{% endblock %}

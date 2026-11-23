@@ -1,0 +1,140 @@
+import io
+import re
+from datetime import timedelta
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import auth, locations
+from app.db import now
+from app.main import app
+
+
+def png(color):
+    b = io.BytesIO(); Image.new("RGB", (64, 64), color).save(b, "PNG"); return b.getvalue()
+
+
+def login(c, email):
+    page = c.get("/login").text
+    csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    r = c.post("/login", data={"email": email, "csrf": csrf, "next": "/"}, follow_redirects=True)
+    code = re.search(r"your code is (\d{6})", r.text).group(1)
+    c.post("/login/verify", data={"code": code, "csrf": csrf}, follow_redirects=True)
+    return csrf
+
+
+def csrf_of(c):
+    return re.search(r'name="csrf" value="([^"]+)"', c.get("/profile").text).group(1)
+
+
+def test_email_domains():
+    assert auth.email_allowed("a.bscs21seecs@seecs.edu.pk")
+    assert auth.email_allowed("ali@student.nust.edu.pk")
+    assert auth.email_allowed("x@nust.edu.pk")
+    assert not auth.email_allowed("x@gmail.com")
+    assert not auth.email_allowed("x@fakenust.edu.pk")
+
+
+def test_routes_distance():
+    c3, sines, seecs = locations.find("C3"), locations.find("SINES"), locations.find("SEECS")
+    # NMC is roughly between C3 and SINES; should be close to that route
+    nmc = locations.find("NMC")
+    d_route = locations.place_distance_m(c3.id, sines.id, nmc.id, None)
+    d_far = locations.place_distance_m(locations.find("SMME").id, None, nmc.id, None)
+    assert d_route < 200 < d_far
+    assert locations.place_distance_m(seecs.id, None, seecs.id, None) == 0
+
+
+def test_full_flow():
+    with TestClient(app) as owner, TestClient(app) as finder, TestClient(app) as other:
+        login(owner, "owner.bscs@seecs.edu.pk")
+        login(finder, "finder@nust.edu.pk")
+        login(other, "other@sns.nust.edu.pk")
+        t = now()
+        fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
+        # finder reports a found item
+        cf = csrf_of(finder)
+        r = finder.post("/report/found", data={
+            "csrf": cf, "category": "Water bottle", "title": "blue Milton water bottle",
+            "description": "blue steel bottle with a NUST sticker", "loc_from": str(locations.find("NMC").id),
+            "time_from": fmt(t - timedelta(hours=1)), "time_to": fmt(t), "kept_at": "with me"},
+            files=[("photos", ("a.png", png((20, 60, 200)), "image/png"))], follow_redirects=True)
+        assert "saved privately" in r.text
+        found_id = int(re.search(r"/reports/(\d+)", str(r.url)).group(1))
+        # unrelated found item that must be filtered out (wrong category)
+        finder.post("/report/found", data={
+            "csrf": cf, "category": "Keys", "title": "car keys", "loc_from": str(locations.find("NMC").id),
+            "time_from": fmt(t - timedelta(hours=1)), "time_to": fmt(t)},
+            files=[("photos", ("b.png", png((200, 200, 0)), "image/png"))])
+        photo_id = int(re.search(r"/photo/(\d+)", finder.get(f"/reports/{found_id}").text).group(1))
+        # found items are not browsable by others
+        assert other.get(f"/reports/{found_id}").status_code == 404
+        assert other.get(f"/photo/{photo_id}").status_code == 404
+
+        co = csrf_of(owner)
+        r = owner.post("/report/lost", data={
+            "csrf": co, "category": "Water bottle", "title": "blue water bottle Milton",
+            "description": "steel bottle, blue, has a NUST sticker", "loc_from": str(locations.find("C3").id),
+            "loc_to": str(locations.find("SINES").id),
+            "time_from": fmt(t - timedelta(hours=4)), "time_to": fmt(t - timedelta(hours=2))},
+            follow_redirects=True)
+        assert "Top matches" in r.text and "blue Milton water bottle" in r.text and "car keys" not in r.text
+        mid = int(re.search(r"/matches/(\d+)", r.text).group(1))
+        assert owner.get(f"/photo/{photo_id}").status_code == 200
+        # finder can't see a mere suggestion
+        assert finder.get(f"/matches/{mid}").status_code == 404
+        owner.post(f"/matches/{mid}/claim", data={"csrf": co, "proof": "scratch near the cap"})
+        page = finder.get(f"/matches/{mid}").text
+        assert "scratch near the cap" in page and "owner.bscs@seecs.edu.pk" not in page
+        finder.post(f"/matches/{mid}/confirm", data={"csrf": cf})
+        assert "finder@nust.edu.pk" in owner.get(f"/matches/{mid}").text
+        owner.post(f"/matches/{mid}/handover", data={"csrf": co, "place": "SEECS reception", "when": ""})
+        finder.post(f"/matches/{mid}/handover", data={"csrf": cf, "place": "", "when": ""})
+        page = owner.get(f"/matches/{mid}").text
+        assert "handed over" in page and "SEECS reception" in page
+        # notifications got delivered
+        assert "Handover" in finder.get("/notifications").text or "handover" in finder.get("/notifications").text
+
+
+def test_no_confident_match():
+    with TestClient(app) as c:
+        login(c, "lonely@nust.edu.pk")
+        co = csrf_of(c)
+        t = now()
+        r = c.post("/report/lost", data={
+            "csrf": co, "category": "Umbrella", "title": "green umbrella", "loc_from": str(locations.find("SMME").id),
+            "time_from": (t - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"), "time_to": t.strftime("%Y-%m-%dT%H:%M")},
+            follow_redirects=True)
+        assert "No confident match" in r.text
+
+
+def test_non_nust_rejected():
+    with TestClient(app) as c:
+        csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/login").text).group(1)
+        r = c.post("/login", data={"email": "a@gmail.com", "csrf": csrf}, follow_redirects=True)
+        assert "Please use your NUST email" in r.text
+
+
+def test_match_has_reasons():
+    from sqlalchemy import select
+    from app.db import Match, SessionLocal
+    import json
+    with SessionLocal() as db:
+        ms = db.scalars(select(Match)).all()
+        assert ms and all(json.loads(m.reasons_json) for m in ms)
+
+
+def test_found_later_notifies_owner():
+    with TestClient(app) as owner, TestClient(app) as finder:
+        login(owner, "late.owner@nust.edu.pk"); login(finder, "late.finder@nust.edu.pk")
+        t = now(); fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
+        owner.post("/report/lost", data={
+            "csrf": csrf_of(owner), "category": "Glasses", "title": "black frame glasses",
+            "description": "black glasses in a blue case", "loc_from": str(locations.find("Jinnah Auditorium").id),
+            "time_from": fmt(t - timedelta(hours=3)), "time_to": fmt(t - timedelta(hours=2))})
+        finder.post("/report/found", data={
+            "csrf": csrf_of(finder), "category": "Glasses", "title": "glasses in blue case",
+            "description": "black frame glasses, blue case", "loc_from": str(locations.find("Jinnah Auditorium").id),
+            "time_from": fmt(t - timedelta(hours=1)), "time_to": fmt(t)},
+            files=[("photos", ("g.png", png((10, 10, 10)), "image/png"))])
+        assert "might be your" in owner.get("/notifications").text
