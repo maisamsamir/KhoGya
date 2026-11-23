@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% block title %}{{ r.title }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <span class="tag {{ r.kind }}">{{ r.kind|capitalize }}</span>
+  {% if r.status != 'open' %}<span class="tag done">{{ r.status }}</span>{% endif %}
+  <h1>{{ r.title }}</h1>
+  <p>{{ r.description }}</p>
+  <dl class="meta">
+    <dt>Category</dt><dd>{{ r.category }}</dd>
+    <dt>Place</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}{% if r.place_note %} · {{ r.place_note }}{% endif %}</dd>
+    <dt>Time</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
+    {% if r.kept_at %}<dt>Kept at</dt><dd>{{ r.kept_at }}</dd>{% endif %}
+  </dl>
+  {% if r.photos %}<div class="thumbs">{% for p in r.photos %}<img src="/photo/{{ p.id }}" alt="photo">{% endfor %}</div>{% endif %}
+  {% if r.status == 'open' %}
+  <form method="post" action="/reports/{{ r.id }}/withdraw" class="inline" onsubmit="return confirm('Close this report?')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger">{{ 'I got it back / close report' if r.kind == 'lost' else 'Close report' }}</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if r.kind == 'lost' %}
+  <div class="row-between">
+    <h2>Top matches</h2>
+    {% if r.status == 'open' %}
+    <form method="post" action="/reports/{{ r.id }}/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small ghost">Check again</button></form>
+    {% endif %}
+  </div>
+  {% set shown = matches|selectattr('status', 'in', ['suggested','claimed','confirmed','handed_over'])|list %}
+  {% if shown %}
+  <div class="matches">
+    {% for m in shown %}
+    <a class="card match" href="/matches/{{ m.id }}">
+      {% if m.found.photos %}<img src="/photo/{{ m.found.photos[0].id }}" alt="">{% endif %}
+      <div>
+        <div class="pct" style="--p: {{ (m.score * 100)|round|int }}">{{ (m.score * 100)|round|int }}%</div>
+        <b>{{ m.found.title }}</b>
+        <small>Found {{ m.found.time_from|dt }} · {{ describe_place(m.found.loc_from) }}</small>
+        <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
+        {% if m.status != 'suggested' %}<span class="tag done">{{ m.status|replace('_', ' ') }}</span>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">
+    <b>No confident match yet.</b>
+    <p>Nothing that has been found so far scores above {{ (threshold * 100)|round|int }}%. Your report stays active, and we'll notify you privately as soon as a matching item is reported.</p>
+  </div>
+  {% endif %}
+{% else %}
+  <h2>Claims</h2>
+  {% if matches %}
+  <div class="cards">
+    {% for m in matches %}
+    <a class="card" href="/matches/{{ m.id }}"><b>{{ m.lost.title }}</b>
+      <small>{{ m.status|replace('_', ' ')|capitalize }} · {{ (m.score * 100)|round|int }}% match</small></a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No one has claimed this item yet. When a possible owner claims it, you'll be notified and asked to check their details.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

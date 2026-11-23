@@ -1,0 +1,678 @@
+{
+ "zones": [
+  {
+   "id": 1,
+   "name": "Academic Core"
+  },
+  {
+   "id": 2,
+   "name": "North-West Academic"
+  },
+  {
+   "id": 3,
+   "name": "West Admin & Services"
+  },
+  {
+   "id": 4,
+   "name": "South-West Boys Hostels"
+  },
+  {
+   "id": 5,
+   "name": "South Academic"
+  },
+  {
+   "id": 6,
+   "name": "East Girls Hostels"
+  },
+  {
+   "id": 7,
+   "name": "North-East Engineering & Health"
+  },
+  {
+   "id": 8,
+   "name": "East Tech Park & Medical"
+  },
+  {
+   "id": 9,
+   "name": "Sports Complex"
+  }
+ ],
+ "locations": [
+  {
+   "id": 1,
+   "name": "Atta-ur-Rahman School of Applied Biosciences (ASAB)",
+   "aliases": [
+    "ASAB"
+   ],
+   "lat": 33.6463732329975,
+   "lon": 72.9878499617611,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 2,
+   "name": "Centre for International Peace & Stability (CIPS)",
+   "aliases": [
+    "CIPS"
+   ],
+   "lat": 33.6453882412453,
+   "lon": 72.9872555124966,
+   "radius_m": 45,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 3,
+   "name": "NUST Business School (NBS)",
+   "aliases": [
+    "NBS"
+   ],
+   "lat": 33.6441514013529,
+   "lon": 72.99135533603,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 4,
+   "name": "School of Interdisciplinary Engineering & Sciences (SINES)",
+   "aliases": [
+    "SINES"
+   ],
+   "lat": 33.6460992347516,
+   "lon": 72.9978043927055,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 8
+  },
+  {
+   "id": 5,
+   "name": "School of Art, Design & Architecture (SADA)",
+   "aliases": [
+    "SADA"
+   ],
+   "lat": 33.6459930658542,
+   "lon": 72.9887627259241,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 6,
+   "name": "School of Chemical & Materials Engineering (SCME)",
+   "aliases": [
+    "SCME"
+   ],
+   "lat": 33.6491830229679,
+   "lon": 72.992999466281,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 7
+  },
+  {
+   "id": 7,
+   "name": "New School of Chemical & Materials Engineering (SCME)",
+   "aliases": [
+    "New SCME"
+   ],
+   "lat": 33.6488926561619,
+   "lon": 72.9922661945101,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 7
+  },
+  {
+   "id": 8,
+   "name": "School of Civil & Environmental Engineering (SCEE)",
+   "aliases": [
+    "SCEE",
+    "NICE"
+   ],
+   "lat": 33.6404117189645,
+   "lon": 72.9846017832347,
+   "radius_m": 45,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 9,
+   "name": "Nust School of Health Sciences",
+   "aliases": [
+    "NSHS"
+   ],
+   "lat": 33.6482761139222,
+   "lon": 72.9949454649867,
+   "radius_m": 45,
+   "floors": null,
+   "zone_id": 7
+  },
+  {
+   "id": 10,
+   "name": "Institute of Environmental Science and Engineering (IESE)",
+   "aliases": [
+    "IESE"
+   ],
+   "lat": 33.6479156494497,
+   "lon": 72.9896058724258,
+   "radius_m": 40,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 11,
+   "name": "School of Electrical Engineering & Computer Science (SEECS)",
+   "aliases": [
+    "SEECS"
+   ],
+   "lat": 33.6426084221839,
+   "lon": 72.9904547637885,
+   "radius_m": 60,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 12,
+   "name": "School of Mechanical & Manufacturing Engineering (SMME)",
+   "aliases": [
+    "SMME"
+   ],
+   "lat": 33.6360790200025,
+   "lon": 72.9893315864948,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 5
+  },
+  {
+   "id": 13,
+   "name": "School of Natural Sciences (SNS)",
+   "aliases": [
+    "SNS"
+   ],
+   "lat": 33.6367921100204,
+   "lon": 72.9902161429948,
+   "radius_m": 15,
+   "floors": null,
+   "zone_id": 5
+  },
+  {
+   "id": 14,
+   "name": "School of Social Sciences & Humanities (S3H)",
+   "aliases": [
+    "S3H"
+   ],
+   "lat": 33.6443488928522,
+   "lon": 72.9930065647364,
+   "radius_m": 45,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 15,
+   "name": "Institute of Applied Electronics and Computing (IAEC)",
+   "aliases": [
+    "IAEC"
+   ],
+   "lat": 33.6441418451133,
+   "lon": 72.9877372930972,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 16,
+   "name": "Research Institute for Microwave and Millimeter Wave Studies (RIMMS)",
+   "aliases": [
+    "RIMMS"
+   ],
+   "lat": 33.6443799450789,
+   "lon": 72.9871378101169,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 17,
+   "name": "NUST Academic Block",
+   "aliases": [
+    "NLS",
+    "Academic block"
+   ],
+   "lat": 33.6435915435251,
+   "lon": 72.9924836686423,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 18,
+   "name": "NUST Sports Complex",
+   "aliases": [
+    "New Gym",
+    "Sports Complex",
+    "New Sports Complex"
+   ],
+   "lat": 33.6411824381136,
+   "lon": 72.9955964027357,
+   "radius_m": 180,
+   "floors": null,
+   "zone_id": 9
+  },
+  {
+   "id": 19,
+   "name": "NUST Pavilion",
+   "aliases": [
+    "Old Gym",
+    "Old Sports Complex",
+    "Pavilion"
+   ],
+   "lat": 33.6449351444609,
+   "lon": 72.993168313101,
+   "radius_m": 15,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 20,
+   "name": "Administration Block",
+   "aliases": [
+    "Admin Block"
+   ],
+   "lat": 33.6446145182416,
+   "lon": 72.9848053925918,
+   "radius_m": 12,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 21,
+   "name": "Central Mosque",
+   "aliases": [
+    "Masjid",
+    "Central Mosque"
+   ],
+   "lat": 33.6439736776549,
+   "lon": 72.9859666505045,
+   "radius_m": 45,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 22,
+   "name": "Main Office",
+   "aliases": [
+    "Main Office"
+   ],
+   "lat": 33.6425127365133,
+   "lon": 72.9930105234575,
+   "radius_m": 35,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 23,
+   "name": "Jinnah Auditorium",
+   "aliases": [
+    "Jinnah Auditorium"
+   ],
+   "lat": 33.6432364402406,
+   "lon": 72.9932522893358,
+   "radius_m": 35,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 24,
+   "name": "Central Library",
+   "aliases": [
+    "Libary"
+   ],
+   "lat": 33.6420876356244,
+   "lon": 72.9924026094375,
+   "radius_m": 27,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 25,
+   "name": "Zainab Hostels",
+   "aliases": [
+    "Zainab Hostel"
+   ],
+   "lat": 33.6455624064118,
+   "lon": 72.9940356281967,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 6
+  },
+  {
+   "id": 26,
+   "name": "Ayesha Hostels",
+   "aliases": [
+    "Ayesha Hostel"
+   ],
+   "lat": 33.6455917352387,
+   "lon": 72.9940549115758,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 6
+  },
+  {
+   "id": 27,
+   "name": "Khadija Hostels",
+   "aliases": [
+    "Khadija Hostels"
+   ],
+   "lat": 33.6444688248875,
+   "lon": 72.9948160259725,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 6
+  },
+  {
+   "id": 28,
+   "name": "Amna Hostels",
+   "aliases": [
+    "Amna Hostel"
+   ],
+   "lat": 33.6440956915601,
+   "lon": 72.995171212691,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 6
+  },
+  {
+   "id": 29,
+   "name": "Fatima 1 Hostels",
+   "aliases": [
+    "Fatima 1"
+   ],
+   "lat": 33.6432805974834,
+   "lon": 72.9855772086053,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 30,
+   "name": "Fatima 2 Hostels",
+   "aliases": [
+    "Fatima 2"
+   ],
+   "lat": 33.6427961045177,
+   "lon": 72.985733994993,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 31,
+   "name": "Fatima 3 Hostels",
+   "aliases": [
+    "Fatima 3"
+   ],
+   "lat": 33.6429177810897,
+   "lon": 72.9863956866968,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 32,
+   "name": "Fatima 4 Hostels",
+   "aliases": [
+    "Fatima 4"
+   ],
+   "lat": 33.6457567851148,
+   "lon": 72.9918030383555,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 6
+  },
+  {
+   "id": 33,
+   "name": "Fatima 5 Hostels",
+   "aliases": [
+    "Fatima 5"
+   ],
+   "lat": 33.6455670947299,
+   "lon": 72.9923762314895,
+   "radius_m": 20,
+   "floors": null,
+   "zone_id": 6
+  },
+  {
+   "id": 34,
+   "name": "Beruni Hostels",
+   "aliases": [
+    "Beruni"
+   ],
+   "lat": 33.6406823862653,
+   "lon": 72.9873762165359,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 35,
+   "name": "Ghazali Hostels",
+   "aliases": [
+    "Ghazali"
+   ],
+   "lat": 33.6401626515482,
+   "lon": 72.9878478970312,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 36,
+   "name": "Attar Hostels",
+   "aliases": [
+    "Attar"
+   ],
+   "lat": 33.6399201076067,
+   "lon": 72.9892282561279,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 37,
+   "name": "Liaquat Hostels",
+   "aliases": [
+    "Liaquat"
+   ],
+   "lat": 33.6395620653015,
+   "lon": 72.9887773850662,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 38,
+   "name": "Razi Hostels",
+   "aliases": [
+    "Razi"
+   ],
+   "lat": 33.6396400262528,
+   "lon": 72.9868108935893,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 39,
+   "name": "Rehmat Hostels",
+   "aliases": [
+    "Rehmat"
+   ],
+   "lat": 33.6400846910701,
+   "lon": 72.9865126250407,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 40,
+   "name": "Zakaria Hostels",
+   "aliases": [
+    "Zakaria"
+   ],
+   "lat": 33.639704735776,
+   "lon": 72.9856161953152,
+   "radius_m": 35,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 41,
+   "name": "Hajveri Hostels",
+   "aliases": [
+    "Hajveri"
+   ],
+   "lat": 33.6391873523881,
+   "lon": 72.9859868857704,
+   "radius_m": 35,
+   "floors": null,
+   "zone_id": 4
+  },
+  {
+   "id": 42,
+   "name": "Concordia 1",
+   "aliases": [
+    "C1"
+   ],
+   "lat": 33.6464016434163,
+   "lon": 72.9904265626587,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 2
+  },
+  {
+   "id": 43,
+   "name": "Concordia 2",
+   "aliases": [
+    "C2"
+   ],
+   "lat": 33.6430550146014,
+   "lon": 72.9879762850874,
+   "radius_m": 50,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 44,
+   "name": "Concordia 3",
+   "aliases": [
+    "C3"
+   ],
+   "lat": 33.6418823293154,
+   "lon": 72.9939020650982,
+   "radius_m": 25,
+   "floors": null,
+   "zone_id": 1
+  },
+  {
+   "id": 45,
+   "name": "Concordia 4",
+   "aliases": [
+    "C4"
+   ],
+   "lat": 33.6357511382322,
+   "lon": 72.9891214898427,
+   "radius_m": 25,
+   "floors": null,
+   "zone_id": 5
+  },
+  {
+   "id": 46,
+   "name": "National Science & Technology Park (NSTP)",
+   "aliases": [
+    "NSTP"
+   ],
+   "lat": 33.6459293462988,
+   "lon": 72.997205311272,
+   "radius_m": 150,
+   "floors": null,
+   "zone_id": 8
+  },
+  {
+   "id": 47,
+   "name": "National Centre for Artificial Intelligence (NCAI)",
+   "aliases": [
+    "NCAI"
+   ],
+   "lat": 33.6361695051988,
+   "lon": 72.990640628135,
+   "radius_m": 30,
+   "floors": null,
+   "zone_id": 5
+  },
+  {
+   "id": 48,
+   "name": "Saddle Club",
+   "aliases": [
+    "Saddle Club"
+   ],
+   "lat": 33.637729880374,
+   "lon": 72.9924429265482,
+   "radius_m": 40,
+   "floors": null,
+   "zone_id": 5
+  },
+  {
+   "id": 49,
+   "name": "NUST Medical Centre",
+   "aliases": [
+    "NMC"
+   ],
+   "lat": 33.6441378328309,
+   "lon": 72.9978362825687,
+   "radius_m": 15,
+   "floors": null,
+   "zone_id": 8
+  },
+  {
+   "id": 50,
+   "name": "HBL Bank",
+   "aliases": [
+    "HBL",
+    "Bank"
+   ],
+   "lat": 33.6432584597042,
+   "lon": 72.9848582059435,
+   "radius_m": 15,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 51,
+   "name": "HBL Ground",
+   "aliases": [
+    "Football Ground",
+    "Cricket Ground",
+    "Nets",
+    "HBL Ground"
+   ],
+   "lat": 33.6442313752721,
+   "lon": 72.9832104812307,
+   "radius_m": 170,
+   "floors": null,
+   "zone_id": 3
+  },
+  {
+   "id": 52,
+   "name": "NBS Ground",
+   "aliases": [
+    "NBS Ground",
+    "Helipad Ground"
+   ],
+   "lat": 33.6450748676862,
+   "lon": 72.989767216128,
+   "radius_m": 90,
+   "floors": null,
+   "zone_id": 2
+  }
+ ]
+}

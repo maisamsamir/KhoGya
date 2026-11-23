@@ -1,0 +1,74 @@
+"""All settings come from environment variables so the same code runs locally and on Hugging Face Spaces."""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = BASE_DIR.parent
+
+
+def _bool(name: str, default: bool = False) -> bool:
+    return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Database: SQLite locally, Supabase Postgres in production
+# (use the Supabase "Session pooler" connection string, postgresql://...)
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{ROOT_DIR / 'khogya.db'}")
+for _p in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(_p):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_p):]
+
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
+SITE_URL = os.getenv("SITE_URL", "http://localhost:7860").rstrip("/")
+# Cookies must be Secure + SameSite=None inside the HF Spaces iframe
+COOKIE_SECURE = _bool("COOKIE_SECURE", SITE_URL.startswith("https"))
+
+# Sign-in: only these email domains (and their subdomains) may sign in
+ALLOWED_EMAIL_DOMAINS = [
+    d.strip().lower().lstrip("@")
+    for d in os.getenv("ALLOWED_EMAIL_DOMAINS", "nust.edu.pk,seecs.edu.pk").split(",")
+    if d.strip()
+]
+OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", "10"))
+
+# Email: "console" (prints the code, dev only), "brevo" (HTTP API, works on HF Spaces), or "smtp"
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "console")
+EMAIL_FROM = os.getenv("EMAIL_FROM", "khogya@example.com")
+EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Khogya")
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+# Show the sign-in code on the page (only for local dev / demos, never in production)
+SHOW_DEV_CODE = _bool("SHOW_DEV_CODE", EMAIL_BACKEND == "console")
+
+# Photo storage: "local" (folder on disk) or "supabase" (Supabase Storage bucket)
+STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local")
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(ROOT_DIR / "uploads")))
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
+SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "khogya-photos")
+MAX_PHOTOS = 3
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
+
+# AI
+# "full" = Sentence Transformers + CLIP; "light" = TF-IDF-ish hashing only (tests, tiny machines)
+AI_MODE = os.getenv("AI_MODE", "full")
+TEXT_MODEL = os.getenv("TEXT_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", "sentence-transformers/clip-ViT-B-32")
+RANKER_PATH = Path(os.getenv("RANKER_PATH", str(BASE_DIR / "models" / "ranker.joblib")))
+MATCH_THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.35"))  # below this: "no confident match"
+TOP_K = 3
+
+# Filters
+MAX_PLACE_DISTANCE_M = float(os.getenv("MAX_PLACE_DISTANCE_M", "900"))
+MAX_DAYS_BETWEEN = int(os.getenv("MAX_DAYS_BETWEEN", "30"))
+MAX_LOST_REPORTS_PER_DAY = int(os.getenv("MAX_LOST_REPORTS_PER_DAY", "5"))
+
+ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
+
+CATEGORIES = [
+    "Phone", "Wallet / Purse", "ID / Cards", "Keys", "Bag / Backpack", "Laptop / Tablet",
+    "Earbuds / Headphones", "Charger / Cable", "Water bottle", "Glasses", "Watch / Jewellery",
+    "Clothing", "Umbrella", "Books / Notes", "Stationery / Calculator", "Other",
+]

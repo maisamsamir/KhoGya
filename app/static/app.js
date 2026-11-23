@@ -1,0 +1,53 @@
+// Small progressive enhancements; every form works without JS too.
+(function () {
+  const pad = n => String(n).padStart(2, "0");
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  // Time-window shortcuts. "now" comes from the server in campus time (PKT).
+  document.querySelectorAll(".chips").forEach(box => {
+    const now = new Date(box.dataset.now);
+    const form = box.closest("form");
+    const from = form.querySelector("[name=time_from]"), to = form.querySelector("[name=time_to]");
+    if (!from.value) { from.value = fmt(new Date(now - 3 * 3600e3)); to.value = fmt(now); }
+    box.addEventListener("click", e => {
+      const h = e.target.dataset.h; if (!h) return;
+      let start = h === "today" ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 7, 0) : new Date(now - h * 3600e3);
+      from.value = fmt(start); to.value = fmt(now);
+    });
+  });
+
+  // One place vs route
+  document.querySelectorAll("[name=_mode]").forEach(r => r.addEventListener("change", () => {
+    const route = document.querySelector("[name=_mode]:checked").value === "route";
+    const to = document.querySelector(".route-to");
+    to.hidden = !route;
+    if (!route) to.querySelector("select").value = "";
+    document.querySelector(".lbl-from").textContent = route ? "From" : "Place";
+  }));
+
+  // Filter the place lists as you type
+  document.querySelectorAll(".place-filter").forEach(inp => inp.addEventListener("input", () => {
+    const q = inp.value.trim().toLowerCase();
+    inp.closest("fieldset").querySelectorAll("select.place option").forEach(o => {
+      if (!o.value) return;
+      o.hidden = q && !o.textContent.toLowerCase().includes(q);
+    });
+    if (q) inp.closest("fieldset").querySelectorAll("select.place").forEach(s => {
+      if (s.closest("[hidden]")) return;
+      const first = [...s.options].find(o => o.value && !o.hidden);
+      if (first && (!s.value || s.selectedOptions[0].hidden)) s.value = first.value;
+    });
+  }));
+
+  // Photo previews and limit
+  document.querySelectorAll("input[type=file][name=photos]").forEach(inp => inp.addEventListener("change", () => {
+    const box = inp.closest("form").querySelector(".previews"); box.innerHTML = "";
+    if (inp.files.length > 3) { alert("Up to 3 photos, please."); inp.value = ""; return; }
+    [...inp.files].forEach(f => { const i = new Image(); i.src = URL.createObjectURL(f); box.appendChild(i); });
+  }));
+
+  // Busy state on submit (matching can take a few seconds)
+  document.querySelectorAll("form").forEach(f => f.addEventListener("submit", () => {
+    const b = f.querySelector("button[data-busy]"); if (b) { setTimeout(() => { b.disabled = true; b.textContent = b.dataset.busy; }, 0); }
+  }));
+})();

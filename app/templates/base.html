@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Khogya{% endblock %} · NUST lost &amp; found</title>
+<link rel="stylesheet" href="/static/style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔎</text></svg>">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Kho<span>Gya</span></a>
+  <nav>
+    {% if user %}
+      <a href="/report/lost">I lost something</a>
+      <a href="/report/found">I found something</a>
+      <a href="/notifications" class="bell" title="Notifications">🔔{% if unread %}<b>{{ unread }}</b>{% endif %}</a>
+      <a href="/profile" title="Profile">{{ user.name or 'Profile' }}</a>
+      {% if is_admin %}<a href="/admin">Admin</a>{% endif %}
+      <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Sign out</button></form>
+    {% else %}
+      <a href="/how-it-works">How it works</a>
+      <a class="btn small" href="/login">Sign in</a>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer>Khogya · NUST campus lost &amp; found · Found items are never listed publicly. <a href="/how-it-works">How matching works</a></footer>
+<script src="/static/app.js?v=1"></script>
+</body>
+</html>

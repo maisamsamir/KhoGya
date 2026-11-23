@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Admin{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p>{{ users }} users · {{ stats.lost }} lost · {{ stats.found }} found · {{ stats.returned }} returned · ranker: {{ stats.ranker }}</p>
+<p>Matches by status: {% for k, v in by_status.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<h2>Match &amp; handover log</h2>
+<table class="log"><tr><th>When</th><th>Match</th><th>Who</th><th>Action</th><th>Note</th></tr>
+{% for e in logs %}<tr><td>{{ e.created_at|dt }}</td><td>#{{ e.match_id }}</td><td>{{ e.actor.email if e.actor else 'system' }}</td><td>{{ e.action }}</td><td>{{ e.note }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

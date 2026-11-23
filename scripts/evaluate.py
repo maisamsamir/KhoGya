@@ -1,0 +1,145 @@
+"""Evaluate Khogya's matcher against a keyword-search baseline.
+
+    python -m scripts.evaluate --data eval/real
+    AI_MODE=light python -m scripts.evaluate --data eval/sample     # quick run without models
+
+The Random Forest is evaluated with 5-fold cross-validation grouped by lost
+report, so an item is never scored by a model that saw it during training.
+Writes <data>/results.md and <data>/results.json.
+"""
+import argparse
+import json
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from app.ai import features
+from app.ai.ranker import fallback_score
+from app.config import AI_MODE, MATCH_THRESHOLD, TOP_K
+from scripts.dataset import X_y, build_pairs, load
+from scripts.train_ranker import make_model
+
+
+def keyword_baseline(lost, found):
+    """What a normal lost-and-found search does: pick the category, type keywords, sort by hits."""
+    ranks = {}
+    for i, L in enumerate(lost):
+        q = features.tokens(L.text)
+        scored = [(len(q & features.tokens(F.text)), j) for j, F in enumerate(found) if F.category == L.category]
+        scored = [s for s in scored if s[0] > 0]
+        # ties are broken pessimistically: the true item goes last among equal scores
+        scored.sort(key=lambda s: (-s[0], found[s[1]].object_id == L.object_id))
+        ranks[i] = [j for _, j in scored]
+    return ranks
+
+
+def rank_with(pairs, scores):
+    """Ties are broken pessimistically (true match last among equal scores)."""
+    by = {}
+    for (i, j, _, label), s in zip(pairs, scores):
+        by.setdefault(i, []).append((round(float(s), 6), j, label))
+    return {i: [(s, j) for s, j, _ in sorted(v, key=lambda t: (-t[0], t[2]))] for i, v in by.items()}
+
+
+def cv_scores(pairs, n_lost, folds=5, synthetic=False, seed=0):
+    X, y = X_y(pairs)
+    groups = np.array([p[0] for p in pairs])
+    rng = np.random.default_rng(seed)
+    fold_of = {i: f for i, f in zip(rng.permutation(n_lost), np.arange(n_lost) % folds)}
+    out = np.zeros(len(pairs))
+    syn = None
+    if synthetic:
+        from scripts.synthetic import generate
+        syn = generate()
+    for f in range(folds):
+        test = np.array([fold_of[g] == f for g in groups])
+        if not test.any():
+            continue
+        Xtr, ytr = X[~test], y[~test]
+        w = np.ones(len(ytr))
+        if syn is not None:
+            Xtr, ytr = np.vstack([Xtr, syn[0]]), np.concatenate([ytr, syn[1]])
+            w = np.concatenate([w * 5, np.ones(len(syn[1]))])
+        if len(set(ytr)) < 2:
+            out[test] = [fallback_score(p[2]) for p, t in zip(pairs, test) if t]
+            continue
+        m = make_model().fit(Xtr, ytr, sample_weight=w)
+        out[test] = m.predict_proba(X[test])[:, 1]
+    return out
+
+
+def metrics(lost, found, ranked, threshold=None):
+    """ranked: {lost_index: [(score, found_index) ...] or [found_index ...]}"""
+    has_match = [i for i, L in enumerate(lost) if any(F.object_id == L.object_id for F in found)]
+    no_match = [i for i in range(len(lost)) if i not in has_match]
+    top1 = top3 = mrr = 0
+    for i in has_match:
+        lst = ranked.get(i, [])
+        if threshold is not None:
+            lst = [t for t in lst if t[0] >= threshold]
+        ids = [t[1] if isinstance(t, tuple) else t for t in lst]
+        hit = [k for k, j in enumerate(ids) if found[j].object_id == lost[i].object_id]
+        if hit:
+            top1 += hit[0] == 0
+            top3 += hit[0] < TOP_K
+            mrr += 1 / (hit[0] + 1)
+    n = max(1, len(has_match))
+    res = {"lost_with_match": len(has_match), "top1": top1 / n, "top3": top3 / n, "mrr": mrr / n}
+    if threshold is not None and no_match:
+        ok = sum(1 for i in no_match if not [t for t in ranked.get(i, []) if t[0] >= threshold])
+        res["no_match_correct"] = ok / len(no_match)
+        res["lost_without_match"] = len(no_match)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--with-synthetic", action="store_true", help="add simulated pairs to each training fold")
+    a = ap.parse_args()
+    lost, found = load(a.data)
+    print(f"{len(lost)} lost, {len(found)} found reports")
+
+    all_pairs = build_pairs(lost, found, use_filters=False)
+    pairs = build_pairs(lost, found, use_filters=True)
+    true_total = sum(p[3] for p in all_pairs)
+    true_kept = sum(p[3] for p in pairs)
+
+    results = {}
+    results["Keyword search (baseline)"] = metrics(lost, found, keyword_baseline(lost, found))
+    results["Text model only"] = metrics(lost, found, rank_with(pairs, [p[2]["text_sim"] for p in pairs]))
+    if any(p[2]["has_image_pair"] or p[2]["has_cross"] for p in pairs):
+        sc = [p[2]["image_sim"] if p[2]["has_image_pair"] else p[2]["cross_sim"] for p in pairs]
+        results["Photo (CLIP) only"] = metrics(lost, found, rank_with(pairs, sc))
+    results["Khogya: filters + weighted score"] = metrics(lost, found, rank_with(pairs, [fallback_score(p[2]) for p in pairs]))
+    rf = cv_scores(pairs, len(lost), synthetic=a.with_synthetic)
+    results["Khogya: filters + Random Forest"] = metrics(lost, found, rank_with(pairs, rf))
+    results[f"Khogya as shown to users (RF, >= {MATCH_THRESHOLD:.0%})"] = metrics(lost, found, rank_with(pairs, rf), MATCH_THRESHOLD)
+
+    # best threshold for "no confident match"
+    sweep = {}
+    for th in np.arange(0.1, 0.91, 0.05):
+        m = metrics(lost, found, rank_with(pairs, rf), th)
+        sweep[round(float(th), 2)] = m
+
+    lines = [f"# Khogya evaluation ({datetime.now():%Y-%m-%d %H:%M})", "",
+             f"- Data: `{a.data}`: {len(lost)} lost reports, {len(found)} found reports, AI mode `{AI_MODE}`",
+             f"- Filters keep {true_kept} of {true_total} true pairs ({true_kept / max(1, true_total):.0%}) "
+             f"and cut candidates from {len(all_pairs)} to {len(pairs)} pairs",
+             "- Random Forest scores use 5-fold cross-validation grouped by lost report", "",
+             "| Method | Top-1 | Top-3 | MRR | 'No match' correct |", "|---|---|---|---|---|"]
+    for k, m in results.items():
+        nm = f"{m['no_match_correct']:.0%} of {m['lost_without_match']}" if "no_match_correct" in m else "n/a"
+        lines.append(f"| {k} | {m['top1']:.0%} | {m['top3']:.0%} | {m['mrr']:.2f} | {nm} |")
+    lines += ["", "Threshold sweep (RF, as shown to users):", "", "| Threshold | Top-3 | 'No match' correct |", "|---|---|---|"]
+    for th, m in sweep.items():
+        lines.append(f"| {th:.2f} | {m['top3']:.0%} | {m.get('no_match_correct', float('nan')):.0%} |")
+    report = "\n".join(lines)
+    print(report)
+    Path(a.data, "results.md").write_text(report + "\n")
+    Path(a.data, "results.json").write_text(json.dumps({"results": results, "sweep": sweep}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

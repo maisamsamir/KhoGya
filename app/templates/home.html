@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not user %}
+<section class="hero">
+  <h1>Lost something on campus?</h1>
+  <p>Tell Khogya what you lost, where and when. Our AI compares it privately with items other students have found and shows you the 3 most likely matches.</p>
+  <div class="actions">
+    <a class="btn" href="/login?next=/report/lost">I lost something</a>
+    <a class="btn ghost" href="/login?next=/report/found">I found something</a>
+  </div>
+  <p class="muted">Sign in with your NUST email. Found items are never shown in a public list, so only the real owner can claim them.</p>
+</section>
+<section class="steps">
+  <div><b>1. Report</b><span>Category, place or route (like C3 to SINES), time window, description and photos.</span></div>
+  <div><b>2. Match</b><span>Text, photo, place and time are scored and combined into a match %.</span></div>
+  <div><b>3. Return</b><span>Claim it privately, the finder confirms, contacts are shared, and the handover is logged.</span></div>
+</section>
+<p class="muted center">{{ stats.lost }} lost · {{ stats.found }} found · {{ stats.returned }} returned so far</p>
+{% else %}
+<div class="actions big">
+  <a class="btn" href="/report/lost">I lost something</a>
+  <a class="btn ghost" href="/report/found">I found something</a>
+</div>
+{% if notes %}
+<h2>Latest updates</h2>
+<ul class="notes">
+  {% for n in notes %}<li class="{{ 'unread' if not n.read }}"><a href="{{ n.link }}">{{ n.text }}</a><small>{{ n.created_at|dt }}</small></li>{% endfor %}
+</ul>
+{% endif %}
+<h2>Your reports</h2>
+{% if reports %}
+<div class="cards">
+{% for r in reports %}
+  <a class="card report {{ r.kind }}" href="/reports/{{ r.id }}">
+    <span class="tag {{ r.kind }}">{{ r.kind|capitalize }}</span>
+    {% if r.status != 'open' %}<span class="tag done">{{ r.status }}</span>{% endif %}
+    <b>{{ r.title }}</b>
+    <small>{{ r.category }} · {{ describe_place(r.loc_from, r.loc_to) }} · {{ r.time_from|dt }}</small>
+  </a>
+{% endfor %}
+</div>
+{% else %}
+<p class="muted">No reports yet.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

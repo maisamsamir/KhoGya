@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% block title %}{{ 'Report lost item' if kind == 'lost' else 'Report found item' }}{% endblock %}
+{% macro place_select(name, required=False) %}
+<select name="{{ name }}" {% if required %}required{% endif %} class="place">
+  <option value="">{% if required %}Choose a place{% else %}Not sure{% endif %}</option>
+  {% set zs = zones() %}
+  {% for zid, zname in zs.items() %}
+  <optgroup label="{{ zname }}">
+    {% for l in all_locations() if l.zone_id == zid %}
+    <option value="{{ l.id }}">{{ l.short }}{% if l.short != l.name %} · {{ l.name }}{% endif %}</option>
+    {% endfor %}
+  </optgroup>
+  {% endfor %}
+</select>
+{% endmacro %}
+{% block content %}
+<form method="post" action="/report/{{ kind }}" enctype="multipart/form-data" class="panel" id="reportForm">
+  <h1>{{ 'What did you lose?' if kind == 'lost' else 'What did you find?' }}</h1>
+  {% if kind == 'found' %}<p class="muted">Your report is private. It is never listed publicly. Only people whose lost report matches it will see the photo, and you decide who gets it back.</p>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid2">
+    <label>Category
+      <select name="category" required>
+        <option value="">Choose…</option>
+        {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Short name<input name="title" required maxlength="120" placeholder="e.g. black Casio fx-991 calculator"></label>
+  </div>
+  <label>Description
+    <textarea name="description" rows="3" maxlength="1500" placeholder="{{ 'Colour, brand, stickers, case, what was inside… (keep one secret detail to prove it is yours)' if kind == 'lost' else 'Colour, brand, condition. Leave out anything that would let someone fake a claim, like what is inside.' }}"></textarea>
+  </label>
+
+  <fieldset>
+    <legend>{{ 'Where did you lose it?' if kind == 'lost' else 'Where did you find it?' }}</legend>
+    {% if kind == 'lost' %}
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="_mode" value="one" checked> One place</label>
+      <label><input type="radio" name="_mode" value="route"> Somewhere on a route</label>
+    </div>
+    {% endif %}
+    <input type="search" class="place-filter" placeholder="Type to filter places (e.g. C3, SEECS, library)">
+    <div class="grid2">
+      <label><span class="lbl-from">{{ 'Place' if kind == 'lost' else 'Place' }}</span>{{ place_select('loc_from', kind == 'found') }}</label>
+      {% if kind == 'lost' %}<label class="route-to" hidden>To{{ place_select('loc_to') }}</label>{% endif %}
+    </div>
+    <label>Exact spot (optional)<input name="place_note" maxlength="200" placeholder="e.g. 2nd floor lab 3, bench near the cafe"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ 'When did you lose it?' if kind == 'lost' else 'When did you find it?' }}</legend>
+    <div class="chips" data-now="{{ now.isoformat(timespec='minutes') }}">
+      <button type="button" data-h="1">Last hour</button>
+      <button type="button" data-h="3">Last 3 hours</button>
+      <button type="button" data-h="today">Today</button>
+      <button type="button" data-h="24">Last 24 h</button>
+      <button type="button" data-h="72">Last 3 days</button>
+    </div>
+    <div class="grid2">
+      <label>From<input type="datetime-local" name="time_from" required></label>
+      <label>To<input type="datetime-local" name="time_to" required></label>
+    </div>
+  </fieldset>
+
+  {% if kind == 'found' %}
+  <label>Where is the item now?<input name="kept_at" maxlength="200" placeholder="e.g. with me / SEECS reception"></label>
+  {% endif %}
+
+  <label>Photos {{ '(optional, up to 3)' if kind == 'lost' else '(at least 1, up to 3)' }}
+    <input type="file" name="photos" accept="image/*" multiple {% if kind == 'found' %}required{% endif %}>
+  </label>
+  <div class="previews"></div>
+
+  <button class="btn" data-busy="{{ 'Finding matches…' if kind == 'lost' else 'Saving…' }}">{{ 'Find matches' if kind == 'lost' else 'Save found item' }}</button>
+</form>
+{% endblock %}
