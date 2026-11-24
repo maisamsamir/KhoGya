@@ -5,3 +5,5 @@ khogya.db
 uploads/
 .env
 .pytest_cache/
+.hf-cache/
+.hf-cache/

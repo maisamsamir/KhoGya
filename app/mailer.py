@@ -1,5 +1,5 @@
-"""Sends sign-in codes and match emails. Hugging Face Spaces blocks SMTP ports,
-so production uses Brevo's HTTPS API (free: 300 emails/day)."""
+"""Sends sign-in codes and match emails. Production uses Brevo's HTTPS API
+(free: 300 emails/day), since many free hosts block SMTP ports."""
 import logging
 import smtplib
 from email.message import EmailMessage

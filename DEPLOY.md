@@ -1,34 +1,36 @@
-# Deploying Khogya (all free tiers)
+# Deploying Khogya (all free, no card)
+
+Hugging Face now charges for Docker/Gradio Spaces, so Khogya runs on **Render's free web
+service** (512 MB RAM). The AI uses the same MiniLM and CLIP models as compressed ONNX files,
+which fit in that memory. Database and photos live on Supabase, emails go through Brevo.
 
 ## 1. Supabase (database + photo storage)
-1. Create a project at https://supabase.com (region: closest to Pakistan, e.g. Mumbai `ap-south-1`).
-2. **Database URL**: Project Settings → Database → Connection string → **Session pooler** (port 5432).
-   Replace `[YOUR-PASSWORD]`. This is `DATABASE_URL`. (HF Spaces has no IPv6, so use the pooler, not the direct host.)
-3. **API**: Project Settings → API → copy the Project URL (`SUPABASE_URL`) and the `service_role` key (`SUPABASE_SERVICE_KEY`).
-4. Nothing else: the app creates its tables and the private `khogya-photos` bucket on first start.
-   Note: free projects pause after 7 days without traffic; open the dashboard to resume.
+1. Create a project at https://supabase.com (region: Mumbai `ap-south-1` or Singapore).
+2. **Database URL**: click **Connect** at the top → Connection string → **Session pooler**.
+   Copy it and replace `[YOUR-PASSWORD]` with your database password. This is `DATABASE_URL`.
+3. **API**: Project Settings → API (or API Keys) → copy the Project URL (`SUPABASE_URL`) and the
+   `service_role` secret key (`SUPABASE_SERVICE_KEY`). Never share the service key publicly.
+4. That's all. The app creates its tables and a private `khogya-photos` bucket on first start.
+   Free projects pause after 7 days with no traffic; open the dashboard to resume.
 
 ## 2. Brevo (sign-in emails)
-Hugging Face blocks SMTP ports, so emails go out over Brevo's HTTPS API (free, 300/day).
-1. Sign up at https://www.brevo.com, then Senders, Domains & Dedicated IPs → add and verify a sender email.
-2. SMTP & API → API keys → create a key → `BREVO_API_KEY`. Set `EMAIL_FROM` to the verified sender.
+1. Sign up at https://www.brevo.com.
+2. Senders, Domains & Dedicated IPs → Senders → add and verify your email (e.g. a Gmail). This is `EMAIL_FROM`.
+3. SMTP & API → API Keys → Generate a new API key. This is `BREVO_API_KEY`.
 
-## 3. Hugging Face Space
-1. https://huggingface.co/new-space → name `khogya`, SDK **Docker**, hardware **CPU basic (free)**.
-2. Settings → Variables and secrets. Add as **secrets**: `SECRET_KEY` (any long random string),
-   `DATABASE_URL`, `SUPABASE_SERVICE_KEY`, `BREVO_API_KEY`. Add as **variables**: `SITE_URL`
-   (`https://<user>-khogya.hf.space`), `STORAGE_BACKEND=supabase`, `SUPABASE_URL`, `EMAIL_BACKEND=brevo`,
-   `EMAIL_FROM`, `ALLOWED_EMAIL_DOMAINS`, `ADMIN_EMAILS`.
-3. Push the code:
-   ```bash
-   git remote add space https://huggingface.co/spaces/<user>/khogya
-   git push space main        # use a write token as the password
-   ```
-   The first build takes ~10 minutes (it bakes the AI models into the image).
-4. Open `https://<user>-khogya.hf.space` directly (not the huggingface.co page) so sign-in cookies work on phones.
+## 3. Render (the app)
+1. Sign up at https://render.com with your GitHub account (no card needed).
+2. New → **Blueprint** → pick the `KhoGya` repo. Render reads `render.yaml` and asks for:
+   - `SITE_URL`: `https://khogya.onrender.com` (or whatever URL Render gives the service; you can fix it after the first deploy)
+   - `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` from Supabase
+   - `BREVO_API_KEY`, `EMAIL_FROM` from Brevo
+   - `ADMIN_EMAILS`: your NUST email(s), comma-separated (gives access to /admin)
+3. Click Apply. The first build takes ~5 minutes (it downloads the AI models once).
+4. Every push to `main` on GitHub redeploys automatically.
 
-Free Spaces sleep after 48 h without visitors and wake on the next visit (~1 min).
+Free services sleep after 15 minutes without visitors; the next visit wakes them in about a minute.
+Before a demo, open the site a couple of minutes early.
 
-## Optional: deploy from GitHub automatically
-Add a GitHub Action that pushes `main` to the Space on every commit (`HF_TOKEN` as a repo secret).
-`.github/workflows/deploy-space.yml` is included for this.
+## Other hosts
+The `Dockerfile` runs the same app on any container host (Google Cloud Run, Koyeb, a VPS).
+Set the same environment variables; see `.env.example`.

@@ -1,7 +1,9 @@
 """Text and photo embeddings.
 
+onnx mode : (default) the same MiniLM + CLIP models as int8 ONNX files, no PyTorch.
+            Fits a 512 MB free server. See onnx_backend.py.
 full mode : Sentence Transformers (all-MiniLM-L6-v2) for text, CLIP ViT-B/32 for photos
-            and for comparing a text description against a photo.
+            and for comparing a text description against a photo. Needs PyTorch (~2 GB RAM).
 light mode: hashed character n-grams for text and a colour/shape thumbnail for photos.
             No downloads, used for tests and very small machines.
 Every vector is L2-normalised, so a dot product is the cosine similarity.
@@ -39,7 +41,10 @@ def _get(name):
 
 
 def warmup():
-    if AI_MODE == "full":
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        onnx_backend.download_all()
+    elif AI_MODE == "full":
         _get("text")
         _get("clip")
 
@@ -71,6 +76,9 @@ def _light_image(img: Image.Image):
 # ---------- public API ----------
 def embed_text(text: str):
     """Semantic text embedding (for text-vs-text)."""
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        return _norm(onnx_backend.embed_text(text))
     if AI_MODE != "full":
         return _hash_text(text)
     return _norm(_get("text").encode([text or ""], normalize_embeddings=True)[0])
@@ -78,6 +86,9 @@ def embed_text(text: str):
 
 def embed_clip_text(text: str):
     """CLIP text embedding (for text-vs-photo). None in light mode."""
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        return _norm(onnx_backend.embed_clip_text(f"a photo of {text[:200]}"))
     if AI_MODE != "full":
         return None
     return _norm(_get("clip").encode([f"a photo of {text[:200]}"], normalize_embeddings=True)[0])
@@ -91,6 +102,9 @@ def load_image(data: bytes) -> Image.Image:
 
 def embed_image(data: bytes):
     img = load_image(data)
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        return _norm(onnx_backend.embed_image(img))
     if AI_MODE != "full":
         return _light_image(img)
     img.thumbnail((448, 448))

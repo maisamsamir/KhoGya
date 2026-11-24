@@ -1,4 +1,4 @@
-# Khogya evaluation (2026-11-23 18:49)
+# Khogya evaluation (2026-11-24 10:03)
 
 - Data: `eval/sample`: 22 lost reports, 25 found reports, AI mode `light`
 - Filters keep 19 of 19 true pairs (100%) and cut candidates from 550 to 36 pairs

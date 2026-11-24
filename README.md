@@ -1,14 +1,3 @@
----
-title: Khogya
-emoji: 🔎
-colorFrom: green
-colorTo: blue
-sdk: docker
-app_port: 7860
-pinned: false
-short_description: AI lost & found for the NUST campus
----
-
 # Khogya: AI lost & found for NUST
 
 Students report lost or found items (category, place or route, time window, description, photos).
@@ -22,26 +11,25 @@ they would know, the finder confirms, contacts are shared, and the handover is l
 | Part | Choice |
 |---|---|
 | Web | FastAPI + Jinja templates + a little vanilla JS (no frontend build) |
-| Text AI | Sentence Transformers `all-MiniLM-L6-v2` |
-| Photo AI | CLIP `clip-ViT-B-32` (photo-photo and description-photo similarity) |
-| Ranker | scikit-learn Random Forest over 11 pair features (`app/ai/features.py`) |
+| Text AI | `all-MiniLM-L6-v2` (int8 ONNX via onnxruntime; Sentence Transformers optional) |
+| Photo AI | CLIP ViT-B/32 (int8 ONNX; photo-photo and description-photo similarity) |
+| Ranker | scikit-learn Random Forest over 11 pair features, exported to numpy for a small server |
 | DB | SQLite locally, Supabase Postgres in production (same code, SQLAlchemy) |
 | Photos | Local folder locally, private Supabase Storage bucket in production |
 | Sign-in | 6-digit email code, NUST domains only. Emails via Brevo's HTTPS API |
-| Hosting | Hugging Face Spaces (Docker, free CPU) |
+| Hosting | Render free web service (512 MB), see `render.yaml` |
 | Places | `app/data/locations.json`, built from the zoned campus dataset (52 places, 9 zones) |
 
 ## Run locally
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 7860
 ```
 
 Open http://localhost:7860. With no `.env`, it uses SQLite, stores photos in `uploads/`, and
-shows the sign-in code on screen (dev mode). The first report downloads the AI models (~700 MB).
+shows the sign-in code on screen (dev mode). The first start downloads the AI models (~180 MB).
 Set `AI_MODE=light` to skip the models while working on the UI.
 
 Tests: `AI_MODE=light pytest -q` (add `TEST_DATABASE_URL=postgresql://...` to run them on Postgres).
@@ -66,7 +54,7 @@ python -m scripts.evaluate --data eval/real          # top-1/top-3 vs keyword-se
 python -m scripts.train_ranker --data eval/real --synthetic   # retrain the shipped model
 ```
 
-The shipped `app/models/ranker.joblib` is trained on simulated pairs only, until real data replaces it.
+The shipped `app/models/ranker.npz` is trained on simulated pairs only, until real data replaces it.
 
 ## Deploy
 

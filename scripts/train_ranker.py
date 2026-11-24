@@ -1,4 +1,4 @@
-"""Train the Random Forest ranker and save it to app/models/ranker.joblib.
+"""Train the Random Forest ranker and save it to app/models/ranker.npz.
 
     python -m scripts.train_ranker --synthetic           # default model (no real data yet)
     python -m scripts.train_ranker --data eval/real      # your 40-60 real objects
@@ -7,7 +7,6 @@
 import argparse
 from pathlib import Path
 
-import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
@@ -42,7 +41,8 @@ def main():
     X, y, w = np.vstack(Xs), np.concatenate(ys), np.concatenate(ws)
     m = make_model().fit(X, y, sample_weight=w)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"model": m, "features": FEATURES}, a.out, compress=3)
+    from app.ai.forest import export
+    export(m, FEATURES, a.out)
     print(f"saved {a.out}  ({len(y)} pairs)")
     for name, imp in sorted(zip(FEATURES, m.feature_importances_), key=lambda t: -t[1]):
         print(f"  {name:16s} {imp:.3f}")
