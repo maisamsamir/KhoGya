@@ -1,0 +1,44 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Free web service: 512 MB RAM, sleeps after 15 minutes without visitors.
+services:
+  - type: web
+    name: khogya
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt && python -m scripts.download_models
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: HF_HOME
+        value: /opt/render/project/src/.hf-cache
+      - key: AI_MODE
+        value: onnx
+      - key: SECRET_KEY
+        generateValue: true
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: EMAIL_BACKEND
+        value: brevo
+      - key: EMAIL_FROM_NAME
+        value: Khogya
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: nust.edu.pk,seecs.edu.pk
+      # Fill these in on the Render dashboard (sync: false = you'll be asked for them)
+      - key: SITE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false

@@ -38,7 +38,7 @@ async def lifespan(app):
 app = FastAPI(title="Khogya", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware, secret_key=config.SECRET_KEY, session_cookie="khogya",
-    same_site="none" if config.COOKIE_SECURE else "lax", https_only=config.COOKIE_SECURE,
+    same_site="lax", https_only=config.COOKIE_SECURE,
     max_age=60 * 60 * 24 * 30,
 )
 app.mount("/static", StaticFiles(directory=config.BASE_DIR / "static"), name="static")

@@ -1,6 +1,6 @@
 """Random Forest that combines the pair features into a match probability.
 
-A default model trained on simulated pairs ships with the app
+Stored as numpy arrays (app/models/ranker.npz, see forest.py). A default model trained on simulated pairs ships with the app
 (scripts/train_ranker.py --synthetic). Retrain it on your real
 evaluation objects with scripts/train_ranker.py --data eval/real.
 If no model file exists, a hand-weighted logistic score is used instead.
@@ -20,10 +20,10 @@ log = logging.getLogger("khogya.ranker")
 @lru_cache
 def _model():
     if RANKER_PATH.exists():
-        import joblib
-        bundle = joblib.load(RANKER_PATH)
-        if bundle.get("features") == FEATURES:
-            return bundle["model"]
+        from .forest import NumpyForest
+        m = NumpyForest(RANKER_PATH)
+        if m.features == FEATURES:
+            return m
         log.warning("ranker features changed; ignoring %s", RANKER_PATH)
     return None
 
@@ -52,7 +52,7 @@ def score_many(feats: list) -> list:
     if m is None:
         return [fallback_score(f) for f in feats]
     X = np.array([vector(f) for f in feats], dtype=np.float32)
-    return [float(p) for p in m.predict_proba(X)[:, 1]]
+    return [float(p) for p in m.predict(X)]
 
 
 def model_info() -> str:

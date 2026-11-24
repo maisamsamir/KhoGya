@@ -1,4 +1,4 @@
-"""All settings come from environment variables so the same code runs locally and on Hugging Face Spaces."""
+"""All settings come from environment variables so the same code runs locally and on Render."""
 import os
 from pathlib import Path
 
@@ -19,7 +19,7 @@ for _p in ("postgres://", "postgresql://"):
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:7860").rstrip("/")
-# Cookies must be Secure + SameSite=None inside the HF Spaces iframe
+# Secure cookies when served over https
 COOKIE_SECURE = _bool("COOKIE_SECURE", SITE_URL.startswith("https"))
 
 # Sign-in: only these email domains (and their subdomains) may sign in
@@ -30,7 +30,7 @@ ALLOWED_EMAIL_DOMAINS = [
 ]
 OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", "10"))
 
-# Email: "console" (prints the code, dev only), "brevo" (HTTP API, works on HF Spaces), or "smtp"
+# Email: "console" (prints the code, dev only), "brevo" (HTTPS API, works where SMTP is blocked), or "smtp"
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "console")
 EMAIL_FROM = os.getenv("EMAIL_FROM", "khogya@example.com")
 EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Khogya")
@@ -52,11 +52,13 @@ MAX_PHOTOS = 3
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 
 # AI
-# "full" = Sentence Transformers + CLIP; "light" = TF-IDF-ish hashing only (tests, tiny machines)
-AI_MODE = os.getenv("AI_MODE", "full")
+# "onnx" = MiniLM + CLIP as small ONNX files (default, fits 512 MB)
+# "full" = same models through Sentence Transformers/PyTorch (needs ~2 GB RAM)
+# "light" = hashing only, no models (tests)
+AI_MODE = os.getenv("AI_MODE", "onnx")
 TEXT_MODEL = os.getenv("TEXT_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 IMAGE_MODEL = os.getenv("IMAGE_MODEL", "sentence-transformers/clip-ViT-B-32")
-RANKER_PATH = Path(os.getenv("RANKER_PATH", str(BASE_DIR / "models" / "ranker.joblib")))
+RANKER_PATH = Path(os.getenv("RANKER_PATH", str(BASE_DIR / "models" / "ranker.npz")))
 MATCH_THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.35"))  # below this: "no confident match"
 TOP_K = 3
 

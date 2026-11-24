@@ -1,3 +1,5 @@
 -r requirements.txt
 pytest
 openpyxl
+# training + evaluation scripts
+scikit-learn==1.9.1
