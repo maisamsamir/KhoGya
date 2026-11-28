@@ -14,17 +14,15 @@
     {% if editable %}<a class="btn small ghost" href="/reports/{{ r.id }}/edit">Edit</a>{% endif %}
   </div>
   <h1>{{ r.title }}</h1>
-  <p>{{ r.description }}</p>
   <dl class="meta">
+    <dt>Description</dt><dd>{{ r.description or '–' }}</dd>
     <dt>Category</dt><dd>{{ r.category }}</dd>
     <dt>Place</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}{% if r.place_note %} · {{ r.place_note }}{% endif %}</dd>
     <dt>Time</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
   </dl>
   {% if r.photos %}<div class="thumbs">{% for p in r.photos %}<img src="/photo/{{ p.id }}" alt="photo">{% endfor %}</div>{% endif %}
   {% if r.status == 'open' %}
-  <form method="post" action="/reports/{{ r.id }}/withdraw" class="inline" onsubmit="return confirm('Close this report?')">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger">{{ 'I got it back another way / close report' if r.kind == 'lost' else 'Close report' }}</button>
-  </form>
+  <a class="link danger" href="/reports/{{ r.id }}/withdraw">{{ 'I got it back another way / close report' if r.kind == 'lost' else 'Close report' }}</a>
   {% endif %}
 </div>
 

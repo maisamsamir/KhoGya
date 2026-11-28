@@ -172,3 +172,4 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1 0 auto;widt
 .previews{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.previews figure{position:relative;margin:0}.previews img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}.previews .rm{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:0;background:#273338;color:#fff;font-size:17px;line-height:1;cursor:pointer;padding:0;box-shadow:0 1px 3px #0003}.photo-note{font-size:13px;color:var(--muted);margin:-2px 0 10px}
 input::-ms-reveal,input::-ms-clear{display:none}/* Edge's own eye button; ours is the only toggle */
 .tile{cursor:default}
+a.link{font-size:15px;display:inline-block;margin-top:4px}

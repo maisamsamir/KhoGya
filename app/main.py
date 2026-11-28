@@ -637,6 +637,14 @@ def report_renew(rid: int, request: Request, user=Depends(user_required), db=Dep
     return back(f"/reports/{rid}")
 
 
+@app.get("/reports/{rid}/withdraw", response_class=HTMLResponse)
+def report_withdraw_confirm(rid: int, request: Request, user=Depends(user_required), db=Depends(get_db)):
+    r = _own_report(db, rid, user)
+    if r.status != "open":
+        return back(f"/reports/{rid}")
+    return render(request, "close_report.html", db, r=r)
+
+
 @app.post("/reports/{rid}/withdraw", dependencies=[Depends(check_csrf)])
 def report_withdraw(rid: int, request: Request, user=Depends(user_required), db=Depends(get_db)):
     r = _own_report(db, rid, user)
