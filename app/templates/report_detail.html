@@ -19,7 +19,6 @@
     <dt>Category</dt><dd>{{ r.category }}</dd>
     <dt>Place</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}{% if r.place_note %} · {{ r.place_note }}{% endif %}</dd>
     <dt>Time</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
-    {% if r.kept_at %}<dt>Kept at</dt><dd>{{ r.kept_at }}</dd>{% endif %}
   </dl>
   {% if r.photos %}<div class="thumbs">{% for p in r.photos %}<img src="/photo/{{ p.id }}" alt="photo">{% endfor %}</div>{% endif %}
   {% if r.status == 'open' %}

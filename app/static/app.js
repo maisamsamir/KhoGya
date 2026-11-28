@@ -122,7 +122,7 @@
       if (files.length > 3 || existing - removed + files.length > 3) return "Up to 3 photos in total.";
       const big = files.find(f => f.size > 8 * 1024 * 1024); if (big) return big.name + " is larger than 8 MB.";
       if (el.required && !files.length) return MSG.photos;
-      if (existing && form.querySelector("[name=kept_at]") && existing - removed + files.length === 0)
+      if (existing && form.dataset.kind === "found" && existing - removed + files.length === 0)
         return "A found report needs at least one photo.";
       return "";
     }

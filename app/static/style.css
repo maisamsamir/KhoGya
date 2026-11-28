@@ -3,7 +3,7 @@
   /* palette: slate #273338 (text), deep #2B5748, mid #618764, sage #9CB080 */
   --bg:#f1f4ec;--card:#fff;--ink:#273338;--muted:#5d6a60;--line:#dfe6d6;
   --brand:#2B5748;--brand-dark:#1f4035;--brand-mid:#618764;--sage:#9CB080;--brand-soft:#e7eedf;
-  --logo-bg:#1c2321;--logo-accent:#2dd4bf;
+  --logo-bg:#2B5748;--logo-accent:#c5d6a8;
   --lost:#c2410c;--lost-soft:#fff0e6;--found:#2B5748;--found-soft:#e7eedf;
   --good:#15803d;--good-soft:#e7f6ec;--wait:#7c6f2a;--wait-soft:#fbf6dd;--err:#b91c1c;
   --radius:14px;--shadow:0 1px 2px rgba(20,32,28,.05),0 4px 14px rgba(20,32,28,.05)

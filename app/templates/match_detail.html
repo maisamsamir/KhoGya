@@ -51,7 +51,6 @@
     {% if u.batch %}<dt>Batch</dt><dd>{{ u.batch }}</dd>{% endif %}
     <dt>Phone</dt><dd><a href="tel:{{ u.phone }}">{{ u.phone }}</a> · <a href="https://wa.me/{{ u.phone|replace(' ', '')|replace('-', '')|replace('+', '')|regex_pk }}" target="_blank" rel="noopener">WhatsApp</a></dd>
     <dt>Email</dt><dd><a href="mailto:{{ u.email }}">{{ u.email }}</a></dd>
-    {% if m.found.kept_at %}<dt>Item is at</dt><dd>{{ m.found.kept_at }}</dd>{% endif %}
     {% set their_note = m.finder_note if role == 'owner' else m.owner_note %}
     {% if their_note %}<dt>Their note</dt><dd class="note">{{ their_note }}</dd>{% endif %}
   </dl>
