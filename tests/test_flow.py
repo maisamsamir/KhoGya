@@ -104,6 +104,8 @@ def test_full_flow():
         with SessionLocal() as db:
             cms = db.scalars(select(User.cms_id).where(User.email == "finder@nust.edu.pk")).first()
         assert cms and cms not in page
+        finder.post(f"/matches/{mid}/note", data={"csrf": cf, "note": "Free after 3 pm at the SEECS cafe"})
+        assert "Free after 3 pm at the SEECS cafe" in owner.get(f"/matches/{mid}").text
         owner.post(f"/matches/{mid}/handover", data={"csrf": co, "place": "SEECS reception", "when": ""})
         finder.post(f"/matches/{mid}/handover", data={"csrf": cf, "place": "", "when": ""})
         page = owner.get(f"/matches/{mid}").text

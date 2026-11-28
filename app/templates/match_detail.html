@@ -52,9 +52,19 @@
     <dt>Phone</dt><dd><a href="tel:{{ u.phone }}">{{ u.phone }}</a> · <a href="https://wa.me/{{ u.phone|replace(' ', '')|replace('-', '')|replace('+', '')|regex_pk }}" target="_blank" rel="noopener">WhatsApp</a></dd>
     <dt>Email</dt><dd><a href="mailto:{{ u.email }}">{{ u.email }}</a></dd>
     {% if m.found.kept_at %}<dt>Item is at</dt><dd>{{ m.found.kept_at }}</dd>{% endif %}
+    {% set their_note = m.finder_note if role == 'owner' else m.owner_note %}
+    {% if their_note %}<dt>Their note</dt><dd class="note">{{ their_note }}</dd>{% endif %}
   </dl>
   <p class="muted small">Meet somewhere public on campus. Your CMS ID is not shared.</p>
 </div>
+{% set my_note = m.owner_note if role == 'owner' else m.finder_note %}
+<form method="post" action="/matches/{{ m.id }}/note" class="panel">
+  <h2>Your note for {{ 'the finder' if role == 'owner' else 'the owner' }}</h2>
+  <p class="muted small">Optional. Anything that helps the handover: when you're free, where to meet, another way to reach you.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <textarea name="note" rows="2" maxlength="500" placeholder="e.g. Free after 3 pm. I can meet at the SEECS cafe.">{{ my_note or '' }}</textarea>
+  <div class="actions"><button class="btn small">{{ 'Update note' if my_note else 'Share note' }}</button></div>
+</form>
 {% endif %}
 
 {% if m.status == 'confirmed' %}

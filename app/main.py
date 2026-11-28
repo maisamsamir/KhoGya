@@ -660,6 +660,25 @@ def match_decline(mid: int, request: Request, user=Depends(user_required), db=De
     return back(f"/reports/{m.found_id}")
 
 
+@app.post("/matches/{mid}/note", dependencies=[Depends(check_csrf)])
+def match_note(mid: int, request: Request, note: str = Form(""), user=Depends(user_required), db=Depends(get_db)):
+    m, role = _match_for(db, mid, user)
+    if m.status not in ("confirmed", "handed_over"):
+        raise HTTPException(400, "You can add a note once contacts are shared.")
+    note = note.strip()[:500]
+    if role == "owner":
+        m.owner_note = note or None
+    else:
+        m.finder_note = note or None
+    if note:
+        other = m.found if role == "owner" else m.lost
+        matching.log_event(db, m, user.id, "note", note)
+        matching.notify(db, other.user_id, f"{user.name} left you a note about \"{m.lost.title}\".", f"/matches/{m.id}")
+    db.commit()
+    flash(request, "Note saved. The other person can see it now." if note else "Note removed.")
+    return back(f"/matches/{mid}")
+
+
 @app.post("/matches/{mid}/handover", dependencies=[Depends(check_csrf)])
 def match_handover(mid: int, request: Request, place: str = Form(""), when: str = Form(""), note: str = Form(""),
                    user=Depends(user_required), db=Depends(get_db)):
