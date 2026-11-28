@@ -34,7 +34,8 @@ def test_signup_requires_profile_then_password_login():
         csrf = _csrf(c, "/welcome")
         r = c.post("/welcome", data={"csrf": csrf, "name": "N", "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": "512345",
                                      "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
-        assert "Enter your full name" in r.text
+        assert r.status_code == 400 and "Enter your first name and surname" in r.text
+        assert 'value="512345"' in r.text and 'data-err-field="first_name"' in r.text  # typed values kept
         r = c.post("/welcome", data={"csrf": csrf, "name": "New Student", "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": "512345",
                                      "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
         assert "all set" in r.text and "<h1>My reports" in r.text  # back to where they were going
@@ -104,3 +105,31 @@ def test_staff_skip_student_fields():
         login(c, "dr.staff@nust.edu.pk", setup=False)
         r = _welcome(c, name="Dr Staff Member", school="Staff / Faculty", program="", batch="", cms_id="")
         assert "all set" in r.text
+
+
+def test_first_name_and_surname_boxes_and_kept_values():
+    from tests.test_flow import login
+    with TestClient(app) as c:
+        login(c, "split.name@seecs.edu.pk")
+        page = c.get("/profile").text
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        cms = re.search(r'name="cms_id" value="(\d+)"', page).group(1)
+        r = c.post("/profile", data={"csrf": csrf, "first_name": "Ayesha", "surname": "", "phone": "0300 1234567",
+                                     "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": cms})
+        assert r.status_code == 400 and 'data-err-field="surname"' in r.text and 'value="Ayesha"' in r.text
+        r = c.post("/profile", data={"csrf": csrf, "first_name": " Ayesha ", "surname": "Malik  Khan", "phone": "0300 1234567",
+                                     "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": cms},
+                   follow_redirects=True)
+        assert "Profile saved." in r.text and 'value="Malik Khan"' in r.text and "Ayesha Malik Khan" in r.text
+
+
+def test_report_form_kept_after_server_error():
+    from tests.test_flow import login
+    with TestClient(app) as c:
+        login(c, "keep.form@seecs.edu.pk")
+        csrf = _csrf(c, "/report/lost")
+        r = c.post("/report/lost", data={"csrf": csrf, "category": "Phone", "title": "black Samsung A54",
+                                         "description": "cracked corner", "loc_from": "1", "time_from": "", "time_to": ""})
+        assert r.status_code == 400 and 'data-err-field="time_from"' in r.text
+        assert 'value="black Samsung A54"' in r.text and "cracked corner" in r.text and "<option selected>Phone</option>" in r.text
+        assert '<option value="1" selected>' in r.text

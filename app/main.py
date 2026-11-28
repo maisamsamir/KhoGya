@@ -203,7 +203,7 @@ def _start_session(request: Request, user: User, nxt: str):
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/", db=Depends(get_db)):
-    return render(request, "login.html", db, next=_safe_next(next))
+    return render(request, "login.html", db, next=_safe_next(next), email=request.session.pop("last_email", ""))
 
 
 @app.post("/login", dependencies=[Depends(check_csrf)])
@@ -212,6 +212,7 @@ def login_password(request: Request, email: str = Form(...), password: str = For
     user, err = auth.password_login(db, email, password)
     if err:
         flash(request, err, "err")
+        request.session["last_email"] = email.strip()[:200]
         return back(f"/login?next={_safe_next(next)}")
     return _start_session(request, user, _safe_next(next))
 
@@ -219,13 +220,13 @@ def login_password(request: Request, email: str = Form(...), password: str = For
 @app.get("/signup", response_class=HTMLResponse)
 def signup_page(request: Request, next: str = "/", db=Depends(get_db)):
     return render(request, "code_start.html", db, mode="signup", next=_safe_next(next),
-                  domains=config.ALLOWED_EMAIL_DOMAINS)
+                  domains=config.ALLOWED_EMAIL_DOMAINS, email=request.session.pop("last_email", ""))
 
 
 @app.get("/login/code", response_class=HTMLResponse)
 def code_page(request: Request, next: str = "/", db=Depends(get_db)):
     return render(request, "code_start.html", db, mode="code", next=_safe_next(next),
-                  domains=config.ALLOWED_EMAIL_DOMAINS)
+                  domains=config.ALLOWED_EMAIL_DOMAINS, email=request.session.pop("last_email", ""))
 
 
 @app.post("/login/code", dependencies=[Depends(check_csrf)])
@@ -233,6 +234,7 @@ def code_start(request: Request, email: str = Form(...), next: str = Form("/"), 
                db=Depends(get_db)):
     email = email.strip().lower()
     src = "/signup" if mode == "signup" else "/login/code"
+    request.session["last_email"] = email[:200]
     if not auth.email_allowed(email):
         flash(request, "Please use your NUST email address (" + ", ".join("@" + d for d in config.ALLOWED_EMAIL_DOMAINS) + ").", "err")
         return back(src)
@@ -240,6 +242,7 @@ def code_start(request: Request, email: str = Form(...), next: str = Form("/"), 
     if code is None:
         flash(request, "Too many codes requested. Wait 15 minutes and try again.", "err")
         return back(src)
+    request.session.pop("last_email", None)
     request.session["pending_email"] = email
     request.session["next"] = _safe_next(next)
     if config.SHOW_DEV_CODE:
@@ -269,40 +272,68 @@ def welcome(request: Request, db=Depends(get_db)):
     user = auth.current_user(request, db)
     if not user:
         return back("/login")
-    return render(request, "welcome.html", db, schools=config.SCHOOLS, batches=config.BATCHES, min_pw=auth.MIN_PASSWORD)
+    return _profile_page(request, db, "welcome.html", user)
+
+
+def _split_name(full: str) -> tuple[str, str]:
+    parts = (full or "").split()
+    return (parts[0], " ".join(parts[1:])) if parts else ("", "")
+
+
+def _profile_page(request, db, template, user, form=None, err=None):
+    """Profile form. On a failed save it is shown again with what the person typed and the bad field marked."""
+    first, last = _split_name(user.name)
+    v = dict(first_name=first, surname=last, phone=user.phone or "", school=user.school or "",
+             program=user.program or "", batch=user.batch or "", cms_id=user.cms_id or "", password="", password2="")
+    if form is not None:
+        v.update({k: form.get(k, "") for k in v})
+    field, msg = err or ("", "")
+    resp = render(request, template, db, schools=config.SCHOOLS, batches=config.BATCHES, min_pw=auth.MIN_PASSWORD,
+                  v=v, err_field=field, err_msg=msg)
+    if err:
+        resp.status_code = 400
+    return resp
 
 
 def _save_profile(request, db, user, name, phone, school, password, password2, require_password,
-                  program="", batch="", cms_id=""):
-    """Validates and saves profile fields. Returns an error message or None."""
+                  program="", batch="", cms_id="", first_name="", surname=""):
+    """Validates and saves profile fields. Returns (field, message) for the first problem, or None."""
+    first, last = " ".join(first_name.split()), " ".join(surname.split())
+    if first or last:
+        if not first:
+            return "first_name", "Enter your first name."
+        if not last:
+            return "surname", "Enter your surname."
+        name = f"{first} {last}"
     name = " ".join(name.split())[:120]
     if len(name) < 2 or " " not in name:
-        return "Enter your full name (first and last name)."
+        return "first_name", "Enter your first name and surname."
     tidy = auth.clean_phone(phone)
     if not tidy:
-        return "Enter a valid phone number, like 0300 1234567."
+        return "phone", "Enter a valid phone number, like 0300 1234567."
     if school not in config.SCHOOLS:
-        return "Choose your school."
+        return "school", "Choose your school."
     staff = school == "Staff / Faculty"
     program = " ".join(program.split())[:80]
     cms_id = cms_id.strip()
     if not staff:
         if len(program) < 2:
-            return "Enter your degree programme / department, like BSCS or BEE."
+            return "program", "Enter your degree programme / department, like BSCS or BEE."
         if batch not in config.BATCHES:
-            return "Choose your batch (the year you joined NUST)."
+            return "batch", "Choose your batch (the year you joined NUST)."
         if not re.fullmatch(r"\d{5,7}", cms_id):
-            return "Enter your CMS ID: the 5–7 digit number on your NUST student card."
+            return "cms_id", "Enter your CMS ID: the 5–7 digit number on your NUST student card."
         taken = db.scalar(select(func.count(User.id)).where(User.cms_id == cms_id, User.id != user.id))
         if taken:
-            return "That CMS ID is already used by another account. If it's yours, contact the admins."
+            return "cms_id", "That CMS ID is already used by another account. If it's yours, contact the admins."
+    if password or require_password:
+        err = auth.password_problem(password, password2)
+        if err:
+            return ("password2" if "match" in err else "password"), err
     user.program = program or None
     user.batch = batch if batch in config.BATCHES else None
     user.cms_id = cms_id if re.fullmatch(r"\d{5,7}", cms_id) else None
     if password or require_password:
-        err = auth.password_problem(password, password2)
-        if err:
-            return err
         user.password_hash = auth.hash_password(password)
     user.name, user.phone, user.school = name, tidy, school
     db.commit()
@@ -310,17 +341,17 @@ def _save_profile(request, db, user, name, phone, school, password, password2, r
 
 
 @app.post("/welcome", dependencies=[Depends(check_csrf)])
-def welcome_save(request: Request, name: str = Form(""), phone: str = Form(""), school: str = Form(""),
+def welcome_save(request: Request, name: str = Form(""), first_name: str = Form(""), surname: str = Form(""), phone: str = Form(""), school: str = Form(""),
                  program: str = Form(""), batch: str = Form(""), cms_id: str = Form(""),
                  password: str = Form(""), password2: str = Form(""), db=Depends(get_db)):
     user = auth.current_user(request, db)
     if not user:
         return back("/login")
     err = _save_profile(request, db, user, name, phone, school, password, password2,
-                        require_password=not user.password_hash, program=program, batch=batch, cms_id=cms_id)
+                        require_password=not user.password_hash, program=program, batch=batch, cms_id=cms_id,
+                        first_name=first_name, surname=surname)
     if err:
-        flash(request, err, "err")
-        return back("/welcome")
+        return _profile_page(request, db, "welcome.html", user, form=locals(), err=err)
     flash(request, "You're all set. Next time, sign in with your email and password.")
     return back(_safe_next(request.session.pop("next", "/")))
 
@@ -341,17 +372,19 @@ def logout(request: Request):
 
 @app.get("/profile", response_class=HTMLResponse)
 def profile(request: Request, user=Depends(user_required), db=Depends(get_db)):
-    return render(request, "profile.html", db, schools=config.SCHOOLS, batches=config.BATCHES, min_pw=auth.MIN_PASSWORD)
+    return _profile_page(request, db, "profile.html", db.get(User, user.id))
 
 
 @app.post("/profile", dependencies=[Depends(check_csrf)])
-def profile_save(request: Request, name: str = Form(""), phone: str = Form(""), school: str = Form(""),
+def profile_save(request: Request, name: str = Form(""), first_name: str = Form(""), surname: str = Form(""), phone: str = Form(""), school: str = Form(""),
                  program: str = Form(""), batch: str = Form(""), cms_id: str = Form(""),
                  password: str = Form(""), password2: str = Form(""), user=Depends(user_required), db=Depends(get_db)):
     user = db.get(User, user.id)
     err = _save_profile(request, db, user, name, phone, school, password, password2, require_password=False,
-                        program=program, batch=batch, cms_id=cms_id)
-    flash(request, err or ("Profile and password saved." if password else "Profile saved."), "err" if err else "ok")
+                        program=program, batch=batch, cms_id=cms_id, first_name=first_name, surname=surname)
+    if err:
+        return _profile_page(request, db, "profile.html", user, form=locals(), err=err)
+    flash(request, "Profile and password saved." if password else "Profile saved.")
     return back("/profile")
 
 
@@ -360,7 +393,26 @@ def profile_save(request: Request, name: str = Form(""), phone: str = Form(""), 
 def report_form(kind: str, request: Request, user=Depends(user_required), db=Depends(get_db)):
     if kind not in ("lost", "found"):
         raise HTTPException(404)
-    return render(request, "report_form.html", db, kind=kind, now=now())
+    return _report_page(request, db, kind)
+
+
+def _report_page(request, db, kind, r=None, form=None, err=None):
+    """New/edit report form. After a rejected submit it is shown again with everything typed kept."""
+    v = dict(category="", title="", description="", loc_from="", loc_to="", place_note="",
+             time_from="", time_to="", kept_at="", _mode="one")
+    if r:
+        v.update(category=r.category, title=r.title, description=r.description or "", loc_from=r.loc_from or "",
+                 loc_to=r.loc_to or "", place_note=r.place_note or "", kept_at=r.kept_at or "",
+                 time_from=r.time_from.isoformat(timespec="minutes"), time_to=r.time_to.isoformat(timespec="minutes"),
+                 _mode="route" if r.loc_to else "one")
+    if form is not None:
+        v.update({k: str(form.get(k) or "") for k in v if k != "_mode"})
+        v["_mode"] = "route" if v["loc_to"] else "one"
+    field, msg = err or ("", "")
+    resp = render(request, "report_form.html", db, kind=kind, now=now(), r=r, v=v, err_field=field, err_msg=msg)
+    if err:
+        resp.status_code = 400
+    return resp
 
 
 def _parse_dt(s: str) -> datetime:
@@ -395,25 +447,25 @@ async def _read_photos(files: list[UploadFile]) -> list:
 def _validate(kind, category, title, time_from, time_to, loc_from, loc_to):
     """Shared checks for new and edited reports. Returns (values, error)."""
     if category not in config.CATEGORIES:
-        return None, "Pick a category."
+        return None, ("category", "Pick a category.")
     title = title.strip()[:120]
     if len(title) < 3:
-        return None, "Give the item a short name, like \"black Casio calculator\"."
+        return None, ("title", "Give the item a short name, like \"black Casio calculator\".")
     try:
         t1, t2 = _parse_dt(time_from), _parse_dt(time_to)
     except ValueError:
-        return None, "Enter the time window."
+        return None, ("time_from", "Enter the time window.")
     if t2 < t1:
         t1, t2 = t2, t1
     if t1 > now() + timedelta(minutes=10):
-        return None, "The time can't be in the future."
+        return None, ("time_from", "The time can't be in the future.")
     t2 = min(t2, now())
     if t2 - t1 > timedelta(days=14):
-        return None, "Keep the time window under 14 days."
+        return None, ("time_from", "Keep the time window under 14 days.")
     lf = locations.get(loc_from) if loc_from else None
     lt = locations.get(loc_to) if loc_to else None
     if kind == "found" and not lf:
-        return None, "Say where you found it."
+        return None, ("loc_from", "Say where you found it.")
     return dict(category=category, title=title, time_from=t1, time_to=t2,
                 loc_from=lf.id if lf else None, loc_to=lt.id if (lt and lf and lt.id != lf.id) else None), None
 
@@ -430,9 +482,9 @@ def _rematch(db, r: Report) -> int:
 @app.post("/report/{kind}")
 async def report_submit(
     kind: str, request: Request,
-    category: str = Form(...), title: str = Form(...), description: str = Form(""),
+    category: str = Form(""), title: str = Form(""), description: str = Form(""),
     loc_from: str = Form(""), loc_to: str = Form(""), place_note: str = Form(""),
-    time_from: str = Form(...), time_to: str = Form(...), kept_at: str = Form(""),
+    time_from: str = Form(""), time_to: str = Form(""), kept_at: str = Form(""),
     photos: list[UploadFile] = File(default=[]), csrf: str = Form(""),
     user=Depends(user_required), db=Depends(get_db),
 ):
@@ -441,9 +493,12 @@ async def report_submit(
     if not secrets.compare_digest(csrf, request.session.get("csrf", "-")):
         raise HTTPException(400, "Your session expired. Go back, reload the page and try again.")
 
-    def fail(msg):
-        flash(request, msg, "err")
-        return back(f"/report/{kind}")
+    form = dict(category=category, title=title, description=description, loc_from=loc_from, loc_to=loc_to,
+                place_note=place_note, time_from=time_from, time_to=time_to, kept_at=kept_at)
+
+    def fail(msg, field="photos"):
+        err = msg if isinstance(msg, tuple) else (field, msg)
+        return _report_page(request, db, kind, form=form, err=err)
 
     vals, err = _validate(kind, category, title, time_from, time_to, loc_from, loc_to)
     if err:
@@ -452,7 +507,7 @@ async def report_submit(
         today = db.scalar(select(func.count(Report.id)).where(
             Report.user_id == user.id, Report.kind == "lost", Report.created_at > now() - timedelta(days=1)))
         if today >= config.MAX_LOST_REPORTS_PER_DAY:
-            return fail("You've reached today's limit of lost reports.")
+            return fail("You've reached today's limit of lost reports.", "")
     try:
         blobs = await _read_photos(photos)
     except ValueError as e:
@@ -499,15 +554,15 @@ def report_edit_page(rid: int, request: Request, user=Depends(user_required), db
     if r.status != "open":
         flash(request, "Only open reports can be edited.", "err")
         return back(f"/reports/{rid}")
-    return render(request, "report_form.html", db, kind=r.kind, now=now(), r=r)
+    return _report_page(request, db, r.kind, r=r)
 
 
 @app.post("/reports/{rid}/edit")
 async def report_edit(
     rid: int, request: Request,
-    category: str = Form(...), title: str = Form(...), description: str = Form(""),
+    category: str = Form(""), title: str = Form(""), description: str = Form(""),
     loc_from: str = Form(""), loc_to: str = Form(""), place_note: str = Form(""),
-    time_from: str = Form(...), time_to: str = Form(...), kept_at: str = Form(""),
+    time_from: str = Form(""), time_to: str = Form(""), kept_at: str = Form(""),
     photos: list[UploadFile] = File(default=[]), remove_photo: list[int] = Form(default=[]), csrf: str = Form(""),
     user=Depends(user_required), db=Depends(get_db),
 ):
@@ -517,9 +572,12 @@ async def report_edit(
     if r.status != "open":
         raise HTTPException(400, "Only open reports can be edited.")
 
-    def fail(msg):
-        flash(request, msg, "err")
-        return back(f"/reports/{rid}/edit")
+    form = dict(category=category, title=title, description=description, loc_from=loc_from, loc_to=loc_to,
+                place_note=place_note, time_from=time_from, time_to=time_to, kept_at=kept_at)
+
+    def fail(msg, field="photos"):
+        err = msg if isinstance(msg, tuple) else (field, msg)
+        return _report_page(request, db, r.kind, r=r, form=form, err=err)
 
     vals, err = _validate(r.kind, category, title, time_from, time_to, loc_from, loc_to)
     if err:
