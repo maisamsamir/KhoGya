@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Dashboard{% endblock %} · Khogya Admin</title>
-<link rel="stylesheet" href="/static/admin.css?v=7">
+<link rel="stylesheet" href="/static/admin.css?v=8">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body class="admin">
@@ -15,6 +15,7 @@
     <a href="/admin/reports" class="{{ 'on' if section == 'reports' }}"><i>📋</i>Reports</a>
     <a href="/admin/users" class="{{ 'on' if section == 'users' }}"><i>👥</i>Users</a>
     <a href="/admin/log" class="{{ 'on' if section == 'log' }}"><i>🧾</i>Match &amp; handover log</a>
+    <a href="/admin/support" class="{{ 'on' if section == 'support' }}"><i>💬</i>Support{% if open_support %} <b class="side-count">{{ open_support }}</b>{% endif %}</a>
   </nav>
   <div class="side-foot">
     <small>{{ user.email }}</small>

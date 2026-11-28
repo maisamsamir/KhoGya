@@ -45,6 +45,7 @@
         <b>{{ m.found.title }}</b>
         <small>Found {{ m.found.time_from|dt }} · {{ describe_place(m.found.loc_from) }}</small>
         <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% include "_why.html" %}
         {% if m.status != 'suggested' %}<span class="pill good">{{ m.status|replace('_', ' ') }}</span>{% endif %}
       </div>
     </a>

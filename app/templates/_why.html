@@ -1,0 +1,13 @@
+{% set parts = m|why %}
+{% if parts %}
+<div class="why">
+  <div class="why-title">Why this match</div>
+  {% for label, val, note in parts %}
+  <div class="why-row">
+    <span class="why-lbl">{{ label }}</span>
+    <span class="why-bar">{% if val is not none %}<i style="width:{{ (val * 100)|round|int }}%"></i>{% endif %}</span>
+    <span class="why-note">{{ note }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

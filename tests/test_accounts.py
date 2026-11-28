@@ -152,3 +152,28 @@ def test_admin_search_by_field_and_full_report():
         assert "Report # must be a number" in c.get("/admin/reports?by=id&q=abc").text
         page = c.get(f"/admin/reports/{rid}").text
         assert f"Report #{rid}" in page and "CMS ID" in page and "All reports by this person" in page
+
+
+def test_help_page_and_support_requests():
+    from tests.test_flow import login
+    with TestClient(app) as c:
+        page = c.get("/help").text
+        assert "Help &amp; support" in page and 'id="faq-secret"' in page and 'id="how"' in page and 'id="contact"' in page
+        assert c.get("/how-it-works", follow_redirects=False).headers["location"].endswith("/help#how")
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        # signed out: needs an email; typed text is kept on error
+        r = c.post("/help/contact", data={"csrf": csrf, "topic": "Can't sign in / no code email", "message": "No code arrives at all"})
+        assert r.status_code == 400 and 'data-err-field="email"' in r.text and "No code arrives at all" in r.text
+        r = c.post("/help/contact", data={"csrf": csrf, "email": "visitor@seecs.edu.pk", "topic": "Can't sign in / no code email",
+                                          "message": "No code arrives at all"}, follow_redirects=True)
+        assert "reached the Khogya team" in r.text
+        # the honeypot drops bots silently
+        c.post("/help/contact", data={"csrf": csrf, "email": "bot@x.com", "topic": "Other", "message": "spam spam spam", "website": "x"})
+    with TestClient(app) as c:
+        login(c, "admin@nust.edu.pk")
+        page = c.get("/admin/support").text
+        assert "visitor@seecs.edu.pk" in page and "bot@x.com" not in page
+        tid = int(re.search(r"#(\d+) · Can't sign in", page.replace("&#39;", "'")).group(1))
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        c.post(f"/admin/support/{tid}", data={"csrf": csrf, "status": "resolved", "admin_note": "sent a new code"})
+        assert "visitor@seecs.edu.pk" in c.get("/admin/support?status=resolved").text

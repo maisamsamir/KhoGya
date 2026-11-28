@@ -13,5 +13,6 @@
   <p class="muted small">Accepted: {% for d in domains %}@{{ d }}{% if not loop.last %}, {% endif %}{% endfor %} and their school subdomains.</p>
   <button class="btn wide">Email me a code</button>
   <p class="split"><a href="/login?next={{ next|urlencode }}">← Back to sign in</a></p>
+  <p class="need-help">No email? <a href="/help#faq-code-email">Check these tips</a> or <a href="/help#contact">contact support</a>.</p>
 </form>
 {% endblock %}

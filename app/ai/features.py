@@ -151,3 +151,32 @@ def reasons(f: dict, lost: Item, found: Item) -> list:
     else:
         out.append(f"Found {round(gap / 24)} day(s) after you lost it")
     return out
+
+
+def _scale(x: float, lo: float, hi: float) -> float:
+    return max(0.0, min(1.0, (x - lo) / (hi - lo)))
+
+
+def breakdown(f: dict) -> list:
+    """How well each signal fits, 0–1, for the "Why this match" bars: (label, value or None, note).
+
+    The ranker combines these non-linearly, so these show the strength of each signal, not exact shares."""
+    if not f:
+        return []
+    if f.get("has_image_pair"):
+        photo, note = _scale(f["image_sim"], 0.5, 0.95), "photos compared"
+    elif f.get("has_cross"):
+        photo, note = _scale(f["cross_sim"], 0.15, 0.33), "photo vs. description"
+    else:
+        photo, note = None, "no photo to compare"
+    desc = max(f.get("text_sim", 0.0), f.get("keyword_overlap", 0.0))
+    if f.get("place_known"):
+        d = f["place_dist_m"]
+        place, pnote = 1.0 - _scale(d, 0, 900), ("same place" if d <= 30 else f"about {int(round(d, -1))} m apart")
+    else:
+        place, pnote = None, "place not given"
+    gap = f.get("time_gap_h", 0.0)
+    time = 1.0 / (1.0 + gap / 24.0)
+    tnote = "same time window" if gap <= 0.01 else (f"{max(1, round(gap))} h later" if gap < 24 else f"{round(gap / 24)} day(s) later")
+    return [("Photo", photo, note), ("Description", max(0.0, min(1.0, desc)), "wording compared"),
+            ("Place", place, pnote), ("Time", time, tnote)]

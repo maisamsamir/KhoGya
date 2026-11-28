@@ -137,7 +137,7 @@
     program: "Enter your degree programme / department, like BSCS or BEE.",
     batch: "Choose your batch (the year you joined NUST).",
     cms_id: "Enter your CMS ID: the 5–7 digit number on your NUST student card.",
-    email: "Enter your NUST email address.", when: "Enter when the handover happened. It can't be in the future or before the item went missing.", code: "Enter the 6-digit code from the email.",
+    email: "Enter your email address.", topic: "Choose what it's about.", message: "Tell us a little more (at least a sentence).", when: "Enter when the handover happened. It can't be in the future or before the item went missing.", code: "Enter the 6-digit code from the email.",
   };
   const anchorOf = el => el.closest(".pw-wrap") || el;
   const clearErr = el => {
@@ -233,4 +233,26 @@
       inp.focus();
     });
   });
+
+  // Help page: search the questions, and open the one a "Need help?" link points to
+  const faqSearch = document.getElementById("faqSearch");
+  if (faqSearch) {
+    const items = [...document.querySelectorAll("details.faq")], none = document.querySelector(".faq-none");
+    faqSearch.addEventListener("input", () => {
+      const words = faqSearch.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      items.forEach(d => {
+        const ok = words.every(w => d.textContent.toLowerCase().includes(w));
+        d.hidden = !ok; if (ok) shown++;
+        d.open = !!(words.length && ok && shown <= 3);
+      });
+      document.querySelectorAll(".faq-group").forEach(g => { g.hidden = ![...g.querySelectorAll("details.faq")].some(d => !d.hidden); });
+      none.hidden = shown > 0;
+    });
+    const openHash = () => {
+      const d = location.hash.startsWith("#faq-") && document.querySelector(location.hash);
+      if (d) { d.open = true; d.classList.add("flashy"); d.scrollIntoView({ block: "center" }); setTimeout(() => d.classList.remove("flashy"), 1600); }
+    };
+    window.addEventListener("hashchange", openHash); openHash();
+  }
 })();

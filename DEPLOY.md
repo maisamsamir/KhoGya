@@ -25,6 +25,7 @@ which fit in that memory. Database and photos live on Supabase, emails go throug
    - `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` from Supabase
    - `BREVO_API_KEY`, `EMAIL_FROM` from Brevo
    - `ADMIN_EMAILS`: your NUST email(s), comma-separated (gives access to /admin)
+   - `SUPPORT_EMAIL` (optional): the address shown on the Help page for support. Defaults to the first admin email.
 3. Click Apply. The first build takes ~5 minutes (it downloads the AI models once).
 4. Every push to `main` on GitHub redeploys automatically.
 

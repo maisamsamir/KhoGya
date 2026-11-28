@@ -173,3 +173,17 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1 0 auto;widt
 input::-ms-reveal,input::-ms-clear{display:none}/* Edge's own eye button; ours is the only toggle */
 .tile{cursor:default}
 a.link{font-size:15px;display:inline-block;margin-top:4px}
+.help-head{margin-bottom:10px}.help-head h1{margin-bottom:4px}
+.help-search{font-size:17px;padding:12px 14px;margin-top:10px}
+.help-jump{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}.help-jump a{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;text-decoration:none;color:var(--brand);font-weight:600;font-size:14px}.help-jump a:hover{border-color:var(--sage)}
+.faq-group h2{font-size:18px;margin:22px 0 8px}
+details.faq{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;transition:box-shadow .3s}
+details.faq summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px}
+details.faq summary::-webkit-details-marker{display:none}details.faq summary::after{content:"+";color:var(--brand-mid);font-weight:700;font-size:18px;line-height:1}details.faq[open] summary::after{content:"–"}
+details.faq p{margin:0;padding:0 16px 14px;color:var(--muted)}details.faq.flashy{box-shadow:0 0 0 3px var(--sage)}
+#how,#contact{margin-top:22px;scroll-margin-top:80px}#faq,.faq{scroll-margin-top:80px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px}
+.help-fab{position:fixed;right:18px;bottom:18px;width:52px;height:52px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:24px;font-weight:800;text-decoration:none;box-shadow:0 6px 18px #2b574855;z-index:40}
+.help-fab:hover{background:var(--brand-dark)}
+.need-help{font-size:14px;margin:8px 0 0}.need-help a{color:var(--brand)}
+.why{margin:10px 0 4px;max-width:440px}.why-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:4px}.why-row{display:grid;grid-template-columns:84px 1fr 130px;gap:8px;align-items:center;font-size:13px;margin:3px 0}.why-lbl{font-weight:600}.why-bar{height:7px;background:#e6ece0;border-radius:99px;overflow:hidden}.why-bar i{display:block;height:100%;background:var(--brand-mid);border-radius:99px}.why-note{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:480px){.why-row{grid-template-columns:76px 1fr}.why-note{grid-column:2}}

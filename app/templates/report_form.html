@@ -40,6 +40,7 @@
       <label><input type="radio" name="_mode" value="route" {{ 'checked' if v._mode == 'route' }}> Somewhere on a route</label>
     </div>
     {% endif %}
+    <p class="need-help" style="margin:0 0 6px">Place not in the list? <a href="/help#faq-place-list">See how to handle it</a></p>
     <input type="search" class="place-filter" autocomplete="off" placeholder="Type to filter places (e.g. C3, SEECS, library)">
     <div class="grid2">
       <label><span class="lbl-from">{{ 'Place' if kind == 'lost' else 'Place' }}</span>{{ place_select('loc_from', kind == 'found', v.loc_from) }}</label>
@@ -81,6 +82,7 @@
   {% endif %}
   </label>
   <div class="previews"></div>
+  <p class="need-help">Need help? <a href="/help#faq">Read the FAQ</a> or <a href="/help#contact">contact support</a>.</p>
 
   <button class="btn" data-busy="{{ 'Finding matches…' if kind == 'lost' else 'Saving…' }}">{{ 'Save changes' if editing else ('Find matches' if kind == 'lost' else 'Save found item') }}</button>
 </form>

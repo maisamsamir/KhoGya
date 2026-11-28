@@ -89,6 +89,10 @@ MAX_DAYS_BETWEEN = int(os.getenv("MAX_DAYS_BETWEEN", "30"))
 MAX_LOST_REPORTS_PER_DAY = int(os.getenv("MAX_LOST_REPORTS_PER_DAY", "5"))
 
 ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
+# Shown on the Help page and sent a copy of every support request. Defaults to the first admin.
+SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "").strip() or (ADMIN_EMAILS[0] if ADMIN_EMAILS else "")
+SUPPORT_TOPICS = ["Can't sign in / no code email", "Problem with a report", "Problem with a match or claim",
+                  "False claim or misuse", "Bug or something not working", "Other"]
 
 SCHOOLS = [
     "SEECS", "SMME", "SCME", "SCEE / NICE", "SINES", "SNS", "S3H", "NBS", "SADA", "ASAB", "NSHS",
