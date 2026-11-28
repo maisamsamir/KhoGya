@@ -1,18 +1,30 @@
 {% extends "admin/base.html" %}{% block title %}Reports{% endblock %}{% block heading %}Reports{% endblock %}
 {% block content %}
-<form class="filters" method="get">
-  <select name="kind"><option value="">Lost &amp; found</option><option value="lost" {{ 'selected' if kind == 'lost' }}>Lost</option><option value="found" {{ 'selected' if kind == 'found' }}>Found</option></select>
-  <select name="status"><option value="">Any status</option>{% for s in ['open', 'resolved', 'withdrawn', 'expired'] %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s|capitalize }}</option>{% endfor %}</select>
-  <input name="q" value="{{ q }}" placeholder="Search title, description or email">
-  <button>Filter</button>
+<form class="filters search" method="get">
+  <div class="searchbar">
+    <label class="sr">Search by</label>
+    <select name="by" id="searchBy" aria-label="Search by">
+      {% for k, label in search_by.items() %}<option value="{{ k }}" {{ 'selected' if by == k }}>{{ label }}</option>{% endfor %}
+    </select>
+    <input name="q" id="searchQ" value="{{ q }}" aria-label="Search for" autocomplete="off">
+    <button>Search</button>
+  </div>
+  <div class="filterrow">
+    <select name="kind" aria-label="Type"><option value="">Lost &amp; found</option><option value="lost" {{ 'selected' if kind == 'lost' }}>Lost</option><option value="found" {{ 'selected' if kind == 'found' }}>Found</option></select>
+    <select name="status" aria-label="Status"><option value="">Any status</option>{% for s in ['open', 'resolved', 'withdrawn', 'expired'] %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s|capitalize }}</option>{% endfor %}</select>
+    <select name="category" aria-label="Category"><option value="">Any category</option>{% for c in categories %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select>
+    {% if q or kind or status or category %}<a class="clear" href="/admin/reports">Clear all</a>{% endif %}
+  </div>
 </form>
+{% if error %}<p class="err-note">{{ error }}</p>{% endif %}
+<p class="muted small">{{ rows|length }}{{ '+' if rows|length == 500 }} report{{ '' if rows|length == 1 else 's' }}{% if q %} where {{ search_by[by]|lower }} {{ 'is' if by == 'id' else 'contains' }} “{{ q }}”{% endif %}</p>
 <section class="box">
 <div class="tablewrap"><table>
 <thead><tr><th>#</th><th>Type</th><th>Item</th><th>Place</th><th>Reported by</th><th>Created</th><th>Status</th></tr></thead>
 <tbody>
 {% for r in rows %}
 <tr class="click" onclick="location='/admin/reports/{{ r.id }}'">
-  <td>{{ r.id }}</td><td><span class="chip k-{{ r.kind }}">{{ r.kind }}</span></td>
+  <td><b>#{{ r.id }}</b></td><td><span class="chip k-{{ r.kind }}">{{ r.kind }}</span></td>
   <td><a href="/admin/reports/{{ r.id }}"><b>{{ r.title }}</b></a><br><small class="muted">{{ r.category }}</small></td>
   <td>{{ describe_place(r.loc_from, r.loc_to) }}</td><td>{{ r.user.name }}<br><small class="muted">{{ r.user.email }}</small></td>
   <td class="nowrap">{{ r.created_at|dt }}</td><td><span class="chip st-{{ r.status }}">{{ r.status }}</span></td>
@@ -20,4 +32,14 @@
 {% else %}<tr><td colspan="7" class="muted">No reports match.</td></tr>{% endfor %}
 </tbody></table></div>
 </section>
+<script>
+(() => {
+  const by = document.getElementById("searchBy"), q = document.getElementById("searchQ");
+  const hint = { any: "Search anything: item, name, email, # or CMS ID", id: "Report number, e.g. 42", email: "e.g. sara.ahmed@seecs.edu.pk",
+                 name: "e.g. Sara Ahmed", cms: "e.g. 412345", phone: "e.g. 0300 1234567", item: "e.g. black Casio calculator" };
+  const sync = () => { q.placeholder = hint[by.value] || ""; q.inputMode = ["id", "cms", "phone"].includes(by.value) ? "numeric" : "text"; };
+  by.addEventListener("change", () => { sync(); q.focus(); }); sync();
+  document.querySelectorAll(".filterrow select").forEach(s => s.addEventListener("change", () => s.form.submit()));
+})();
+</script>
 {% endblock %}

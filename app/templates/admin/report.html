@@ -3,29 +3,65 @@
 {% block content %}
 <div class="grid">
 <section class="box">
-  <p><span class="chip k-{{ r.kind }}">{{ r.kind }}</span> <span class="chip st-{{ r.status }}">{{ r.status }}</span></p>
+  <p><span class="chip k-{{ r.kind }}">{{ r.kind }}</span> <span class="chip st-{{ r.status }}">{{ r.status }}</span> <span class="muted small">{{ status_text }}</span></p>
   <h2 style="margin:.3em 0">{{ r.title }}</h2>
-  <p>{{ r.description }}</p>
   <dl class="meta">
+    <dt>Report #</dt><dd>{{ r.id }}</dd>
     <dt>Category</dt><dd>{{ r.category }}</dd>
-    <dt>Place</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}{% if r.place_note %} · {{ r.place_note }}{% endif %}</dd>
-    <dt>Time</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
-    {% if r.kept_at %}<dt>Kept at</dt><dd>{{ r.kept_at }}</dd>{% endif %}
+    <dt>Description</dt><dd class="pre">{{ r.description or '–' }}</dd>
+    <dt>{{ 'Lost' if r.kind == 'lost' else 'Found' }} at</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}</dd>
+    <dt>Exact spot</dt><dd>{{ r.place_note or '–' }}</dd>
+    <dt>Time window</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
+    {% if r.kind == 'found' %}<dt>Item is now at</dt><dd>{{ r.kept_at or '–' }}</dd>{% endif %}
     <dt>Created</dt><dd>{{ r.created_at|dt }}</dd>
+    {% if r.renewed_at %}<dt>Renewed</dt><dd>{{ r.renewed_at|dt }}</dd>{% endif %}
+    {% if expires %}<dt>Expires</dt><dd>{{ expires|dt }}</dd>{% endif %}
     {% if r.closed_at %}<dt>Closed</dt><dd>{{ r.closed_at|dt }}</dd>{% endif %}
+    <dt>Photos</dt><dd>{{ r.photos|length }}</dd>
   </dl>
-  {% if r.photos %}<div class="thumbs">{% for p in r.photos %}<img src="/admin/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
+  {% if r.photos %}<div class="thumbs big">{% for p in r.photos %}<a href="/admin/photo/{{ p.id }}" target="_blank" title="Open full size"><img src="/admin/photo/{{ p.id }}" alt="Photo {{ loop.index }}"></a>{% endfor %}</div>{% endif %}
 </section>
 <section class="box">
   <h2>Reported by</h2>
-  <dl class="meta"><dt>Name</dt><dd>{{ r.user.name }}</dd><dt>Email</dt><dd>{{ r.user.email }}</dd><dt>Phone</dt><dd>{{ r.user.phone }}</dd><dt>School</dt><dd>{{ r.user.school or '–' }}{% if r.user.program %} · {{ r.user.program }}{% endif %}{% if r.user.batch %} · batch {{ r.user.batch }}{% endif %}</dd><dt>CMS ID</dt><dd>{{ r.user.cms_id or '–' }}</dd></dl>
-  <h2>Matches</h2>
-  {% for m in matches %}
-  {% set other = m.found if r.kind == 'lost' else m.lost %}
-  <div class="srow wide"><span><a href="/admin/reports/{{ other.id }}">{{ other.title }}</a> <small class="muted">#{{ m.id }}</small></span><div class="track"><div class="fill ok" style="width:{{ (m.score * 100)|round|int }}%"></div></div><b>{{ (m.score * 100)|round|int }}%</b></div>
-  <p class="small muted" style="margin:-4px 0 10px">{{ m.status|replace('_', ' ') }}</p>
-  {% else %}<p class="muted">No matches.</p>{% endfor %}
+  {% set u = r.user %}
+  <dl class="meta">
+    <dt>Name</dt><dd>{{ u.name or '–' }}</dd>
+    <dt>Email</dt><dd><a href="mailto:{{ u.email }}">{{ u.email }}</a></dd>
+    <dt>Phone</dt><dd>{{ u.phone or '–' }}</dd>
+    <dt>School</dt><dd>{{ u.school or '–' }}</dd>
+    <dt>Programme</dt><dd>{{ u.program or '–' }}</dd>
+    <dt>Batch</dt><dd>{{ u.batch or '–' }}</dd>
+    <dt>CMS ID</dt><dd>{{ u.cms_id or '–' }}</dd>
+    <dt>Joined</dt><dd>{{ u.created_at|dt if u.created_at else '–' }}</dd>
+    {% if u.last_login %}<dt>Last sign-in</dt><dd>{{ u.last_login|dt }}</dd>{% endif %}
+  </dl>
+  <p class="small"><a href="/admin/reports?by=email&q={{ u.email|urlencode }}">All reports by this person ({{ others + 1 }}) →</a></p>
 </section>
 </div>
+
+<section class="box">
+  <div class="box-head"><h2>Matches ({{ matches|length }})</h2></div>
+  {% for m in matches %}
+  {% set other = m.found if r.kind == 'lost' else m.lost %}
+  <div class="mcard">
+    <div class="mtop">
+      <div><a href="/admin/reports/{{ other.id }}"><b>#{{ other.id }} · {{ other.title }}</b></a>
+        <div class="small muted">{{ other.kind|capitalize }} by {{ other.user.name }} · {{ other.user.email }} · {{ describe_place(other.loc_from, other.loc_to) }}</div></div>
+      <div class="mscore"><b>{{ (m.score * 100)|round|int }}%</b><span class="chip st-{{ m.status }}">{{ m.status|replace('_', ' ') }}</span></div>
+    </div>
+    <div class="track"><div class="fill ok" style="width:{{ (m.score * 100)|round|int }}%"></div></div>
+    {% if reasons[m.id] %}<ul class="reasons">{% for x in reasons[m.id] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    <dl class="meta small">
+      <dt>Match #</dt><dd>{{ m.id }} · suggested {{ m.created_at|dt }}</dd>
+      {% if m.claim_note %}<dt>Owner's proof</dt><dd class="pre">{{ m.claim_note }}</dd>{% endif %}
+      {% if m.owner_note %}<dt>Owner's note</dt><dd class="pre">{{ m.owner_note }}</dd>{% endif %}
+      {% if m.finder_note %}<dt>Finder's note</dt><dd class="pre">{{ m.finder_note }}</dd>{% endif %}
+      {% if m.handover_place or m.handover_at %}<dt>Handover</dt><dd>{{ m.handover_place or '–' }}{% if m.handover_at %} · {{ m.handover_at|dt }}{% endif %}</dd>{% endif %}
+      {% if m.status in ('confirmed', 'handed_over') %}<dt>Handover confirmed</dt><dd>Owner {{ '✓' if m.owner_confirmed else '–' }} · Finder {{ '✓' if m.finder_confirmed else '–' }}</dd>{% endif %}
+    </dl>
+    {% if other.photos %}<div class="thumbs">{% for p in other.photos %}<a href="/admin/photo/{{ p.id }}" target="_blank"><img src="/admin/photo/{{ p.id }}" alt=""></a>{% endfor %}</div>{% endif %}
+  </div>
+  {% else %}<p class="muted">No matches.</p>{% endfor %}
+</section>
 <section class="box"><div class="box-head"><h2>History</h2></div>{% set recent = logs %}{% include "admin/_log_table.html" with context %}</section>
 {% endblock %}
