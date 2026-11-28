@@ -18,7 +18,7 @@
 </section>
 <section class="box">
   <h2>Reported by</h2>
-  <dl class="meta"><dt>Name</dt><dd>{{ r.user.name }}</dd><dt>Email</dt><dd>{{ r.user.email }}</dd><dt>Phone</dt><dd>{{ r.user.phone }}</dd><dt>School</dt><dd>{{ r.user.school or '–' }}</dd></dl>
+  <dl class="meta"><dt>Name</dt><dd>{{ r.user.name }}</dd><dt>Email</dt><dd>{{ r.user.email }}</dd><dt>Phone</dt><dd>{{ r.user.phone }}</dd><dt>School</dt><dd>{{ r.user.school or '–' }}{% if r.user.program %} · {{ r.user.program }}{% endif %}{% if r.user.batch %} · batch {{ r.user.batch }}{% endif %}</dd><dt>CMS ID</dt><dd>{{ r.user.cms_id or '–' }}</dd></dl>
   <h2>Matches</h2>
   {% for m in matches %}
   {% set other = m.found if r.kind == 'lost' else m.lost %}

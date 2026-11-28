@@ -1,6 +1,7 @@
 """Khogya web app: routes and pages."""
 import io
 import json
+import re
 import logging
 import secrets
 import threading
@@ -64,6 +65,8 @@ templates.env.globals.update(
 )
 templates.env.filters["dt"] = lambda d: d.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ") if d else ""
 templates.env.filters["fromjson"] = json.loads
+# 03001234567 -> 923001234567 for WhatsApp links
+templates.env.filters["regex_pk"] = lambda d: ("92" + d[1:]) if d.startswith("0") else d
 
 
 def get_db():
@@ -266,19 +269,36 @@ def welcome(request: Request, db=Depends(get_db)):
     user = auth.current_user(request, db)
     if not user:
         return back("/login")
-    return render(request, "welcome.html", db, schools=config.SCHOOLS, min_pw=auth.MIN_PASSWORD)
+    return render(request, "welcome.html", db, schools=config.SCHOOLS, batches=config.BATCHES, min_pw=auth.MIN_PASSWORD)
 
 
-def _save_profile(request, db, user, name, phone, school, password, password2, require_password):
+def _save_profile(request, db, user, name, phone, school, password, password2, require_password,
+                  program="", batch="", cms_id=""):
     """Validates and saves profile fields. Returns an error message or None."""
     name = " ".join(name.split())[:120]
-    if len(name) < 2:
-        return "Enter your full name."
+    if len(name) < 2 or " " not in name:
+        return "Enter your full name (first and last name)."
     tidy = auth.clean_phone(phone)
     if not tidy:
         return "Enter a valid phone number, like 0300 1234567."
     if school not in config.SCHOOLS:
-        return "Choose your school or department."
+        return "Choose your school."
+    staff = school == "Staff / Faculty"
+    program = " ".join(program.split())[:80]
+    cms_id = cms_id.strip()
+    if not staff:
+        if len(program) < 2:
+            return "Enter your degree programme / department, like BSCS or BEE."
+        if batch not in config.BATCHES:
+            return "Choose your batch (the year you joined NUST)."
+        if not re.fullmatch(r"\d{5,7}", cms_id):
+            return "Enter your CMS ID: the 5–7 digit number on your NUST student card."
+        taken = db.scalar(select(func.count(User.id)).where(User.cms_id == cms_id, User.id != user.id))
+        if taken:
+            return "That CMS ID is already used by another account. If it's yours, contact the admins."
+    user.program = program or None
+    user.batch = batch if batch in config.BATCHES else None
+    user.cms_id = cms_id if re.fullmatch(r"\d{5,7}", cms_id) else None
     if password or require_password:
         err = auth.password_problem(password, password2)
         if err:
@@ -291,12 +311,13 @@ def _save_profile(request, db, user, name, phone, school, password, password2, r
 
 @app.post("/welcome", dependencies=[Depends(check_csrf)])
 def welcome_save(request: Request, name: str = Form(""), phone: str = Form(""), school: str = Form(""),
+                 program: str = Form(""), batch: str = Form(""), cms_id: str = Form(""),
                  password: str = Form(""), password2: str = Form(""), db=Depends(get_db)):
     user = auth.current_user(request, db)
     if not user:
         return back("/login")
     err = _save_profile(request, db, user, name, phone, school, password, password2,
-                        require_password=not user.password_hash)
+                        require_password=not user.password_hash, program=program, batch=batch, cms_id=cms_id)
     if err:
         flash(request, err, "err")
         return back("/welcome")
@@ -320,14 +341,16 @@ def logout(request: Request):
 
 @app.get("/profile", response_class=HTMLResponse)
 def profile(request: Request, user=Depends(user_required), db=Depends(get_db)):
-    return render(request, "profile.html", db, schools=config.SCHOOLS, min_pw=auth.MIN_PASSWORD)
+    return render(request, "profile.html", db, schools=config.SCHOOLS, batches=config.BATCHES, min_pw=auth.MIN_PASSWORD)
 
 
 @app.post("/profile", dependencies=[Depends(check_csrf)])
 def profile_save(request: Request, name: str = Form(""), phone: str = Form(""), school: str = Form(""),
+                 program: str = Form(""), batch: str = Form(""), cms_id: str = Form(""),
                  password: str = Form(""), password2: str = Form(""), user=Depends(user_required), db=Depends(get_db)):
     user = db.get(User, user.id)
-    err = _save_profile(request, db, user, name, phone, school, password, password2, require_password=False)
+    err = _save_profile(request, db, user, name, phone, school, password, password2, require_password=False,
+                        program=program, batch=batch, cms_id=cms_id)
     flash(request, err or ("Profile and password saved." if password else "Profile saved."), "err" if err else "ok")
     return back("/profile")
 

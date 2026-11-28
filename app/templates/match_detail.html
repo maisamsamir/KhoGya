@@ -43,9 +43,16 @@
 
 {% if contacts_shared %}
 <div class="panel contact">
-  <h2>Contact</h2>
-  <p><b>{{ other.user.name }}</b> · <a href="mailto:{{ other.user.email }}">{{ other.user.email }}</a>{% if other.user.phone %} · <a href="tel:{{ other.user.phone }}">{{ other.user.phone }}</a>{% endif %}</p>
-  {% if m.found.kept_at %}<p class="muted">Item is currently: {{ m.found.kept_at }}</p>{% endif %}
+  <h2>{{ 'The finder' if role == 'owner' else 'The owner' }}</h2>
+  {% set u = other.user %}
+  <dl class="meta">
+    <dt>Name</dt><dd><b>{{ u.name }}</b></dd>
+    <dt>School</dt><dd>{{ u.school }}{% if u.program %} · {{ u.program }}{% endif %}{% if u.batch %} · batch {{ u.batch }}{% endif %}</dd>
+    <dt>Phone</dt><dd><a href="tel:{{ u.phone }}">{{ u.phone }}</a> · <a href="https://wa.me/{{ u.phone|replace(' ', '')|replace('-', '')|replace('+', '')|regex_pk }}" target="_blank" rel="noopener">WhatsApp</a></dd>
+    <dt>Email</dt><dd><a href="mailto:{{ u.email }}">{{ u.email }}</a></dd>
+    {% if m.found.kept_at %}<dt>Item is at</dt><dd>{{ m.found.kept_at }}</dd>{% endif %}
+  </dl>
+  <p class="muted small">Meet somewhere public on campus. Your CMS ID is not shared.</p>
 </div>
 {% endif %}
 

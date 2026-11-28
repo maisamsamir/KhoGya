@@ -3,10 +3,10 @@
 {% block content %}
 <section class="box">
 <div class="tablewrap"><table>
-<thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>School</th><th>Lost</th><th>Found</th><th>Joined</th><th>Last sign-in</th></tr></thead>
+<thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>School</th><th>Programme · batch</th><th>CMS ID</th><th>Lost</th><th>Found</th><th>Joined</th><th>Last sign-in</th></tr></thead>
 <tbody>
 {% for u in users %}{% set c = counts.get(u.id, {'lost': 0, 'found': 0}) %}
-<tr><td>{{ u.name or '–' }}{% if not u.profile_complete %} <span class="chip st-expired">setup pending</span>{% endif %}</td><td>{{ u.email }}</td><td class="nowrap">{{ u.phone or '–' }}</td><td>{{ u.school or '–' }}</td>
+<tr><td>{{ u.name or '–' }}{% if not u.profile_complete %} <span class="chip st-expired">setup pending</span>{% endif %}</td><td>{{ u.email }}</td><td class="nowrap">{{ u.phone or '–' }}</td><td>{{ u.school or '–' }}</td><td>{{ u.program or '–' }}{% if u.batch %} · {{ u.batch }}{% endif %}</td><td>{{ u.cms_id or '–' }}</td>
 <td>{{ c.lost }}</td><td>{{ c.found }}</td><td class="nowrap">{{ u.created_at|dt }}</td><td class="nowrap">{{ u.last_login|dt if u.last_login else '–' }}</td></tr>
 {% endfor %}
 </tbody></table></div>

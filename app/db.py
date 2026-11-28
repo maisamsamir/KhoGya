@@ -53,6 +53,9 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120), default="")
     phone: Mapped[str] = mapped_column(String(40), default="")
     school: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    program: Mapped[str | None] = mapped_column(String(80), nullable=True)   # e.g. BSCS, BEE, MS DS
+    batch: Mapped[str | None] = mapped_column(String(10), nullable=True)     # intake year, e.g. 2022
+    cms_id: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
     password_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)
     failed_logins: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -61,7 +64,14 @@ class User(Base):
 
     @property
     def profile_complete(self) -> bool:
-        return bool(self.name and self.phone and self.school and self.password_hash)
+        basics = bool(self.name and self.phone and self.school and self.password_hash)
+        if self.is_staff:
+            return basics
+        return basics and bool(self.program and self.batch and self.cms_id)
+
+    @property
+    def is_staff(self) -> bool:
+        return self.school == "Staff / Faculty"
 
 
 class LoginCode(Base):
