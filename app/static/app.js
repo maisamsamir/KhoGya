@@ -61,9 +61,12 @@
       selects.forEach(s => {
         [...s.options].forEach(o => { if (o.value) o.hidden = !!(any && !test(o) && !o.selected); });
         s.querySelectorAll("optgroup").forEach(g => { g.hidden = ![...g.children].some(o => !o.hidden); });
-        if (any && !s.value && !s.closest("[hidden]")) {
-          const hits = [...s.options].filter(o => o.value && !o.hidden);
-          if (hits.length === 1) s.value = hits[0].value;   // only pick it when there's exactly one match
+        if (any && s.name === "loc_from" && (!s.value || !test(s.selectedOptions[0]))) {
+          // the current choice doesn't fit what was typed: offer the best fitting place instead
+          const hit = [...s.options].find(o => o.value && test(o));
+          if (hit) s.value = hit.value;
+          [...s.options].forEach(o => { if (o.value) o.hidden = !test(o); });
+          s.querySelectorAll("optgroup").forEach(g => { g.hidden = ![...g.children].some(o => !o.hidden); });
         }
       });
       if (words.length && !any) {
@@ -77,7 +80,7 @@
   // Enter in a box shouldn't send a long form; only the button does (new lines in text areas still work)
   document.querySelectorAll("form[data-no-enter]").forEach(f => f.addEventListener("keydown", e => {
     if (e.key !== "Enter" || e.target.tagName === "TEXTAREA" || e.target.tagName === "BUTTON") return;
-    if (e.target.matches("input, select")) {
+    if (e.target.matches("input") && !["submit", "button", "file"].includes(e.target.type)) {
       e.preventDefault();
       const els = [...f.querySelectorAll("input:not([type=hidden]):not([disabled]), select, textarea")]
         .filter(el => !el.closest("[hidden]") && el.offsetParent !== null);
