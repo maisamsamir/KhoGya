@@ -28,6 +28,19 @@
   document.querySelectorAll("[name=_mode]").forEach(r => r.addEventListener("change", syncMode));
   syncMode();
 
+  // Programme, batch and CMS ID are for students only
+  const school = document.getElementById("school");
+  if (school) {
+    const sync = () => {
+      const staff = school.value === "Staff / Faculty";
+      document.querySelectorAll(".student-only").forEach(el => {
+        el.hidden = staff;
+        el.querySelectorAll("input,select").forEach(i => i.required = !staff);
+      });
+    };
+    school.addEventListener("change", sync); sync();
+  }
+
   // Close the account menu when clicking elsewhere
   document.addEventListener("click", e => {
     document.querySelectorAll("details.menu[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; });

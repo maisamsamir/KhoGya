@@ -32,10 +32,10 @@ def test_signup_requires_profile_then_password_login():
         r = c.get("/my")
         assert "Set up your profile" in r.text  # can't use the app before finishing the profile
         csrf = _csrf(c, "/welcome")
-        r = c.post("/welcome", data={"csrf": csrf, "name": "N", "phone": "0300 1234567", "school": "SEECS",
+        r = c.post("/welcome", data={"csrf": csrf, "name": "N", "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": "512345",
                                      "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
         assert "Enter your full name" in r.text
-        r = c.post("/welcome", data={"csrf": csrf, "name": "New Student", "phone": "0300 1234567", "school": "SEECS",
+        r = c.post("/welcome", data={"csrf": csrf, "name": "New Student", "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": "512345",
                                      "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
         assert "all set" in r.text and "<h1>My reports" in r.text  # back to where they were going
         assert "Hi New" in c.get("/").text
@@ -77,3 +77,30 @@ def test_students_dont_see_global_numbers_and_admin_is_separate():
         assert "Khogya Admin" in dash and "Matches made" in dash and "Student site" in dash
         assert "plain.student@nust.edu.pk" in c.get("/admin/users").text
         assert c.get("/admin/reports").status_code == 200 and c.get("/admin/log").status_code == 200
+
+
+def _welcome(c, **fields):
+    data = {"csrf": _csrf(c, "/welcome"), "name": "Sara Ahmed", "phone": "0311 7654321", "school": "SMME",
+            "program": "BEME", "batch": "2023", "cms_id": "498765", "password": PASSWORD, "password2": PASSWORD}
+    data.update(fields)
+    return c.post("/welcome", data=data, follow_redirects=True)
+
+
+def test_profile_requires_cms_batch_programme_for_students():
+    with TestClient(app) as c:
+        login(c, "sara.ahmed@smme.nust.edu.pk", setup=False)
+        assert "CMS ID" in c.get("/welcome").text and "Batch" in c.get("/welcome").text
+        assert "Enter your CMS ID" in _welcome(c, cms_id="12ab").text
+        assert "Choose your batch" in _welcome(c, batch="").text
+        assert "programme" in _welcome(c, program="").text
+        assert "all set" in _welcome(c).text
+    with TestClient(app) as c:
+        login(c, "copycat@nust.edu.pk", setup=False)
+        assert "already used by another account" in _welcome(c, cms_id="498765").text
+
+
+def test_staff_skip_student_fields():
+    with TestClient(app) as c:
+        login(c, "dr.staff@nust.edu.pk", setup=False)
+        r = _welcome(c, name="Dr Staff Member", school="Staff / Faculty", program="", batch="", cms_id="")
+        assert "all set" in r.text

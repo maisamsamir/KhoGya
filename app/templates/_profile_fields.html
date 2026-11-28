@@ -1,11 +1,24 @@
 <label>Full name<input name="name" value="{{ user.name or '' }}" required maxlength="120" autocomplete="name" placeholder="e.g. Maisam Samir"></label>
-<label>NUST email<input value="{{ user.email }}" disabled></label>
 <div class="grid2">
+  <label>NUST email<input value="{{ user.email }}" disabled></label>
   <label>Phone / WhatsApp<input name="phone" value="{{ user.phone or '' }}" required maxlength="40" inputmode="tel" autocomplete="tel" placeholder="0300 1234567"></label>
-  <label>School / department
-    <select name="school" required>
+</div>
+<div class="grid2">
+  <label>School
+    <select name="school" required id="school">
       <option value="">Choose…</option>
       {% for s in schools %}<option {{ 'selected' if user.school == s }}>{{ s }}</option>{% endfor %}
     </select>
   </label>
+  <label class="student-only">Programme / department<input name="program" value="{{ user.program or '' }}" maxlength="80" placeholder="e.g. BSCS, BEE, MS Data Science"></label>
 </div>
+<div class="grid2 student-only">
+  <label>Batch (year you joined)
+    <select name="batch">
+      <option value="">Choose…</option>
+      {% for b in batches %}<option {{ 'selected' if user.batch == b }}>{{ b }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>CMS ID<input name="cms_id" value="{{ user.cms_id or '' }}" inputmode="numeric" pattern="[0-9]{5,7}" maxlength="7" placeholder="e.g. 412345"></label>
+</div>
+<p class="muted small student-only" style="margin-top:0">Your CMS ID is never shown to other students. Admins use it only if there's a dispute about a handover.</p>

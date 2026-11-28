@@ -95,6 +95,8 @@ SCHOOLS = [
     "IESE", "CIPS", "NLS", "IAEC", "RIMMS", "NCAI", "Staff / Faculty", "Other",
 ]
 
+BATCHES = [str(y) for y in range(2026, 2014, -1)]
+
 CATEGORIES = [
     "Phone", "Wallet / Purse", "ID / Cards", "Keys", "Bag / Backpack", "Laptop / Tablet",
     "Earbuds / Headphones", "Charger / Cable", "Water bottle", "Glasses", "Watch / Jewellery",

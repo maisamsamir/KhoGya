@@ -25,8 +25,9 @@ def login(c, email, setup=True):
     code = re.search(r"your code is (\d{6})", r.text).group(1)
     r = c.post("/login/verify", data={"code": code, "csrf": csrf}, follow_redirects=True)
     if setup and "Set up your profile" in r.text:
-        c.post("/welcome", data={"csrf": csrf, "name": email.split("@")[0].replace(".", " ").title(),
-                                 "phone": "0300 1234567", "school": "SEECS",
+        c.post("/welcome", data={"csrf": csrf, "name": email.split("@")[0].replace(".", " ").title() + " Student",
+                                 "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022",
+                                 "cms_id": str(400000 + abs(hash(email)) % 99999),
                                  "password": PASSWORD, "password2": PASSWORD})
     return csrf
 
@@ -95,7 +96,14 @@ def test_full_flow():
         page = finder.get(f"/matches/{mid}").text
         assert "scratch near the cap" in page and "owner.bscs@seecs.edu.pk" not in page
         finder.post(f"/matches/{mid}/confirm", data={"csrf": cf})
-        assert "finder@nust.edu.pk" in owner.get(f"/matches/{mid}").text
+        page = owner.get(f"/matches/{mid}").text
+        assert "finder@nust.edu.pk" in page and "0300 1234567" in page and "BSCS" in page and "batch 2022" in page
+        assert "wa.me/923001234567" in page
+        from app.db import SessionLocal, User
+        from sqlalchemy import select
+        with SessionLocal() as db:
+            cms = db.scalars(select(User.cms_id).where(User.email == "finder@nust.edu.pk")).first()
+        assert cms and cms not in page
         owner.post(f"/matches/{mid}/handover", data={"csrf": co, "place": "SEECS reception", "when": ""})
         finder.post(f"/matches/{mid}/handover", data={"csrf": cf, "place": "", "when": ""})
         page = owner.get(f"/matches/{mid}").text
