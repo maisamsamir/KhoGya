@@ -14,7 +14,7 @@
 </select>
 {% endmacro %}
 {% block content %}
-<form method="post" action="{{ '/reports/%d/edit'|format(r.id) if editing else '/report/' ~ kind }}" enctype="multipart/form-data" class="panel" id="reportForm" data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
+<form method="post" action="{{ '/reports/%d/edit'|format(r.id) if editing else '/report/' ~ kind }}" enctype="multipart/form-data" class="panel" id="reportForm" data-no-enter data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
   {% if editing %}<p><a href="/reports/{{ r.id }}">← Back to the report</a></p>{% endif %}
   <h1>{{ ('Edit lost report' if kind == 'lost' else 'Edit found report') if editing else ('What did you lose?' if kind == 'lost' else 'What did you find?') }}</h1>
   {% if kind == 'found' %}<p class="muted">Your report is private. It is never listed publicly. Only people whose lost report matches it will see the photo, and you decide who gets it back.</p>{% endif %}

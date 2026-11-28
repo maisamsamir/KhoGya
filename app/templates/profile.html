@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Profile{% endblock %}
 {% block content %}
-<form method="post" action="/profile" class="panel narrow wide-form" data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
+<form method="post" action="/profile" class="panel narrow wide-form" data-no-enter data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
   <h1>Your profile</h1>
   <p class="muted">Only shared with the other person after a match is confirmed by both of you.</p>
   <input type="hidden" name="csrf" value="{{ csrf }}">
