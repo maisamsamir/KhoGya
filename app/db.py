@@ -81,10 +81,13 @@ class Report(Base):
     time_to: Mapped[datetime] = mapped_column(DateTime)
     # found only: where the item is now (e.g. "with me", "SEECS reception")
     kept_at: Mapped[str] = mapped_column(String(200), default="")
-    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open | resolved | withdrawn
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open | resolved | withdrawn | expired
     text_emb: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     clip_text_emb: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    # when the owner last said "keep it open" (expiry counts from here, else from created_at)
+    renewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     user: Mapped[User] = relationship()
     photos: Mapped[list["Photo"]] = relationship(back_populates="report", cascade="all, delete-orphan", order_by="Photo.id")
@@ -155,3 +158,19 @@ class LogEntry(Base):
 
 def init_db():
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns():
+    """Tiny migration: add columns that newer versions of the models have (SQLite and Postgres)."""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name not in have and col.nullable:
+                ddl = col.type.compile(dialect=engine.dialect)
+                with engine.begin() as conn:
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}'))
