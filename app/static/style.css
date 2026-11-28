@@ -162,3 +162,5 @@ input:disabled{color:var(--muted);background:var(--bg)}
 .link-plain{color:var(--ink);font-weight:600;text-decoration:none;font-size:15px;padding:0 6px}
 .panel>h2:first-child,.panel>input[type=hidden]+h2,.panel>input[type=hidden]:first-child~h2:first-of-type{margin-top:0}
 .note{white-space:pre-wrap;background:var(--brand-soft);border-radius:8px;padding:6px 10px}
+
+.pw-wrap{position:relative;display:block}.pw-wrap input{padding-right:44px}.pw-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;color:var(--muted);cursor:pointer;display:flex;box-shadow:none}.pw-toggle:hover{color:var(--brand)}
