@@ -133,3 +133,22 @@ def test_report_form_kept_after_server_error():
         assert r.status_code == 400 and 'data-err-field="time_from"' in r.text
         assert 'value="black Samsung A54"' in r.text and "cracked corner" in r.text and "<option selected>Phone</option>" in r.text
         assert '<option value="1" selected>' in r.text
+
+
+def test_admin_search_by_field_and_full_report():
+    from tests.test_flow import login
+    with TestClient(app) as c:
+        login(c, "searched.person@seecs.edu.pk")
+        csrf = _csrf(c, "/report/lost")
+        r = c.post("/report/lost", data={"csrf": csrf, "category": "Phone", "title": "silver iPhone 13", "loc_from": "1",
+                                         "time_from": "2026-11-27T10:00", "time_to": "2026-11-27T12:00"}, follow_redirects=True)
+        rid = int(re.search(r"/reports/(\d+)", str(r.url)).group(1))
+    with TestClient(app) as c:
+        login(c, "admin@nust.edu.pk")
+        assert "silver iPhone 13" in c.get(f"/admin/reports?by=id&q=%23{rid}").text
+        assert "silver iPhone 13" not in c.get(f"/admin/reports?by=id&q={rid + 999}").text
+        assert "silver iPhone 13" in c.get("/admin/reports?by=email&q=searched.person").text
+        assert "silver iPhone 13" not in c.get("/admin/reports?by=name&q=searched.person").text
+        assert "Report # must be a number" in c.get("/admin/reports?by=id&q=abc").text
+        page = c.get(f"/admin/reports/{rid}").text
+        assert f"Report #{rid}" in page and "CMS ID" in page and "All reports by this person" in page

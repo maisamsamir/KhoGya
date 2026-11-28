@@ -3,7 +3,7 @@
 <a class="card rrow" href="/reports/{{ r.id }}">
   {% if r.photos %}<img class="thumb" src="/photo/{{ r.photos[0].id }}" alt="" loading="lazy">{% else %}<span class="thumb">{{ '❓' if r.kind == 'lost' else '📦' }}</span>{% endif %}
   <div>
-    <span class="tag {{ r.kind }}">{{ r.kind }}</span> <small>{{ r.category }}</small>
+    <span class="tag {{ r.kind }}">{{ r.kind }}</span> <small>{{ r.category }} · #{{ r.id }}</small>
     <b>{{ r.title }}</b>
     <small>{{ describe_place(r.loc_from, r.loc_to) }} · {{ r.time_from|dt }}</small><br>
     <span class="pill {{ it.tone }}">{{ it.status }}</span>

@@ -10,7 +10,7 @@
 {% endif %}
 <div class="panel">
   <div class="row-between">
-    <div><span class="tag {{ r.kind }}">{{ r.kind }}</span> <span class="pill {{ tone }}">{{ status }}</span></div>
+    <div><span class="tag {{ r.kind }}">{{ r.kind }}</span> <span class="pill {{ tone }}">{{ status }}</span> <small class="muted">Report #{{ r.id }}</small></div>
     {% if editable %}<a class="btn small ghost" href="/reports/{{ r.id }}/edit">Edit</a>{% endif %}
   </div>
   <h1>{{ r.title }}</h1>

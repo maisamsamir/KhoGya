@@ -868,19 +868,51 @@ def admin(request: Request, user=Depends(admin_required), db=Depends(get_db)):
                         evaluation=_load_eval())
 
 
+SEARCH_BY = {"any": "Anything", "id": "Report #", "email": "Email", "name": "Name", "cms": "CMS ID",
+             "phone": "Phone", "item": "Item name / description"}
+
+
 @app.get("/admin/reports", response_class=HTMLResponse)
-def admin_reports(request: Request, kind: str = "", status: str = "", q: str = "",
+def admin_reports(request: Request, kind: str = "", status: str = "", category: str = "", by: str = "any", q: str = "",
                   user=Depends(admin_required), db=Depends(get_db)):
-    query = select(Report).order_by(Report.id.desc())
+    query = select(Report).join(User, Report.user_id == User.id).order_by(Report.id.desc())
     if kind in ("lost", "found"):
         query = query.where(Report.kind == kind)
     if status in ("open", "resolved", "withdrawn", "expired"):
         query = query.where(Report.status == status)
+    if category in config.CATEGORIES:
+        query = query.where(Report.category == category)
+    by = by if by in SEARCH_BY else "any"
+    t = q.strip()
+    error = ""
+    if t:
+        like = f"%{t.lower()}%"
+        digits = re.sub(r"\D", "", t)
+        item = func.lower(Report.title).like(like) | func.lower(Report.description).like(like)
+        if by == "id":
+            if t.lstrip("#").strip().isdigit():
+                query = query.where(Report.id == int(t.lstrip("#").strip()))
+            else:
+                error, query = "Report # must be a number, like 42 or #42.", query.where(Report.id == -1)
+        elif by == "email":
+            query = query.where(func.lower(User.email).like(like))
+        elif by == "name":
+            query = query.where(func.lower(User.name).like(like))
+        elif by == "cms":
+            query = query.where(User.cms_id.like(f"%{t}%"))
+        elif by == "phone":
+            query = query.where(func.replace(func.replace(func.replace(User.phone, " ", ""), "-", ""), "+", "")
+                                .like(f"%{digits[-10:] or t}%"))
+        elif by == "item":
+            query = query.where(item)
+        else:
+            conds = item | func.lower(User.email).like(like) | func.lower(User.name).like(like)
+            if t.lstrip("#").isdigit():
+                conds = conds | (Report.id == int(t.lstrip("#"))) | User.cms_id.like(f"%{t}%")
+            query = query.where(conds)
     rows = db.scalars(query.limit(500)).all()
-    if q.strip():
-        t = q.strip().lower()
-        rows = [r for r in rows if t in r.title.lower() or t in r.description.lower() or t in r.user.email]
-    return render_admin(request, "admin/reports.html", db, "reports", rows=rows, kind=kind, status=status, q=q)
+    return render_admin(request, "admin/reports.html", db, "reports", rows=rows, kind=kind, status=status,
+                        category=category, by=by, q=q, search_by=SEARCH_BY, error=error)
 
 
 @app.get("/admin/reports/{rid}", response_class=HTMLResponse)
@@ -892,7 +924,12 @@ def admin_report(rid: int, request: Request, user=Depends(admin_required), db=De
     ms = db.scalars(select(Match).where(col == r.id).order_by(Match.score.desc())).all()
     logs = db.scalars(select(LogEntry).where(LogEntry.match_id.in_([m.id for m in ms] or [-1]))
                       .order_by(LogEntry.id)).all()
-    return render_admin(request, "admin/report.html", db, "reports", r=r, matches=ms, logs=logs)
+    reasons = {m.id: json.loads(m.reasons_json or "[]") for m in ms}
+    others = db.scalar(select(func.count(Report.id)).where(Report.user_id == r.user_id, Report.id != r.id))
+    status, tone = matching.status_line(db, r)
+    expires = (r.renewed_at or r.created_at) + timedelta(days=matching.EXPIRE_DAYS) if r.status == "open" else None
+    return render_admin(request, "admin/report.html", db, "reports", r=r, matches=ms, logs=logs, reasons=reasons,
+                        others=others, status_text=status, expires=expires)
 
 
 @app.get("/admin/users", response_class=HTMLResponse)

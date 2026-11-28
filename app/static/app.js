@@ -67,6 +67,7 @@
     [...inp.files].forEach(f => { const i = new Image(); i.src = URL.createObjectURL(f); box.appendChild(i); });
   }));
 
+  const LOADED = Date.now();
   // Form checks: point at the exact field that needs fixing instead of reloading the page
   const MSG = {
     category: "Pick a category.", title: "Give the item a short name, like \"black Casio calculator\".",
@@ -114,7 +115,9 @@
     }
     if (name === "time_from" && v) {
       const to = form.querySelector("[name=time_to]").value, t1 = new Date(v), t2 = to ? new Date(to) : null;
-      if (t1 - new Date() > 10 * 60000) return "The time can't be in the future.";
+      const ch = form.querySelector(".chips[data-now]");  // server clock (campus time), not the device's
+      const nowT = ch ? new Date(ch.dataset.now).getTime() + (Date.now() - LOADED) : Date.now();
+      if (t1 - nowT > 10 * 60000) return "The time can't be in the future.";
       if (t2 && Math.abs(t2 - t1) > 14 * 86400000) return "Keep the time window under 14 days.";
     }
     return "";
