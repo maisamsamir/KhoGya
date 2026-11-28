@@ -159,3 +159,42 @@ def test_found_later_notifies_owner():
             "time_from": fmt(t - timedelta(hours=1)), "time_to": fmt(t)},
             files=[("photos", ("g.png", png((10, 10, 10)), "image/png"))])
         assert "might be your" in owner.get("/notifications").text
+
+
+def test_not_mine_refills_top3_and_finder_quiet_until_claim():
+    from app import config
+    with TestClient(app) as owner, TestClient(app) as finder:
+        login(owner, "refill.owner@seecs.edu.pk")
+        login(finder, "refill.finder@seecs.edu.pk")
+        t = now()
+        fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
+        cf = csrf_of(finder)
+        place = str(locations.find("SMME").id)
+        for i, col in enumerate(["red", "dark red", "maroon", "crimson"]):
+            finder.post("/report/found", data={
+                "csrf": cf, "category": "Umbrella", "title": f"{col} umbrella foldable",
+                "description": f"{col} foldable umbrella with black handle", "loc_from": place,
+                "time_from": fmt(t - timedelta(hours=2)), "time_to": fmt(t)},
+                files=[("photos", ("u.png", png((200, 20 + i, 20)), "image/png"))])
+        co = csrf_of(owner)
+        r = owner.post("/report/lost", data={
+            "csrf": co, "category": "Umbrella", "title": "red umbrella foldable",
+            "description": "red foldable umbrella with black handle", "loc_from": place,
+            "time_from": fmt(t - timedelta(hours=3)), "time_to": fmt(t)}, follow_redirects=True)
+        lost_id = int(re.search(r"/reports/(\d+)", str(r.url)).group(1))
+        mids = re.findall(r'href="/matches/(\d+)"', r.text)
+        assert len(mids) == config.TOP_K
+        # the finder hears nothing about mere suggestions
+        assert "might be" not in finder.get("/notifications").text and "thinks" not in finder.get("/notifications").text
+        # "Not mine" removes it and the 4th item takes its place
+        r = owner.post(f"/matches/{mids[0]}/reject", data={"csrf": co}, follow_redirects=True)
+        after = re.findall(r'href="/matches/(\d+)"', r.text)
+        assert mids[0] not in after and len(after) == config.TOP_K
+        assert "removed from your matches" in r.text
+        # claim → finder is asked; confirm → both told
+        owner.post(f"/matches/{after[0]}/claim", data={"csrf": co, "proof": "small tear near the clip"})
+        assert "thinks" in finder.get("/notifications").text
+        finder.post(f"/matches/{after[0]}/confirm", data={"csrf": cf})
+        assert "Match confirmed" in finder.get("/notifications").text
+        assert "confirmed your" in owner.get("/notifications").text
+        assert owner.get(f"/reports/{lost_id}").status_code == 200

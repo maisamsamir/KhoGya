@@ -683,10 +683,19 @@ def match_reject(mid: int, request: Request, user=Depends(user_required), db=Dep
     m, role = _match_for(db, mid, user)
     if role != "owner" or m.status not in ("suggested", "claimed"):
         raise HTTPException(400)
+    was_claimed = m.status == "claimed"
     m.status = "rejected"
     matching.log_event(db, m, user.id, "rejected", "owner says it's not theirs")
+    if was_claimed:  # the finder was asked to check this claim; let them know it's withdrawn
+        matching.notify(db, m.found.user_id, f"The claim on the \"{m.found.title}\" you found was withdrawn. We'll keep looking for its owner.",
+                        f"/reports/{m.found_id}")
     db.commit()
-    flash(request, "Okay, we won't show that one again.")
+    before = {x.found_id for x in matching.matches_for(db, m.lost) if x.status == "suggested"}
+    matching.refresh_lost(db, m.lost)
+    added = [x for x in matching.matches_for(db, m.lost) if x.status == "suggested" and x.found_id not in before]
+    flash(request, "Got it, that item is removed from your matches."
+          + (" Here's the next closest one." if len(added) == 1 else f" Here are {len(added)} more." if added
+             else " There's no other confident match right now. We'll tell you when one comes in."))
     return back(f"/reports/{m.lost_id}")
 
 
@@ -701,6 +710,8 @@ def match_confirm(mid: int, request: Request, user=Depends(user_required), db=De
     matching.log_event(db, m, user.id, "confirmed", "finder confirmed; contacts shared")
     matching.notify(db, m.lost.user_id, f"The finder confirmed your \"{m.lost.title}\". Their contact is now visible.",
                     f"/matches/{m.id}", m.lost.user.email)
+    matching.notify(db, m.found.user_id, f"Match confirmed: you're returning the \"{m.found.title}\" to its owner. "
+                    "Their contact is now visible. Arrange the handover and log it.", f"/matches/{m.id}", m.found.user.email)
     db.commit()
     flash(request, "Confirmed. You can now see each other's contact details. Arrange the handover and log it here.")
     return back(f"/matches/{mid}")
@@ -716,6 +727,7 @@ def match_decline(mid: int, request: Request, user=Depends(user_required), db=De
     matching.notify(db, m.lost.user_id, f"The finder said that item isn't your \"{m.lost.title}\". We'll keep looking.",
                     f"/reports/{m.lost_id}", m.lost.user.email)
     db.commit()
+    matching.refresh_lost(db, m.lost)  # the owner gets the next best match in its place
     return back(f"/reports/{m.found_id}")
 
 

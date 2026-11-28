@@ -17,7 +17,7 @@
 </section>
 {% else %}
 <div class="hello">
-  <h1>Hi {{ (user.name or 'there').split()[0] }}</h1>
+  <h1>Hi {{ user.name or 'there' }}</h1>
 </div>
 
 <div class="start">

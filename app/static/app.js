@@ -85,12 +85,38 @@
     }
   }));
 
-  // Photo previews and limit
-  document.querySelectorAll("input[type=file][name=photos]").forEach(inp => inp.addEventListener("change", () => {
-    const box = inp.closest("form").querySelector(".previews"); box.innerHTML = "";
-    if (inp.files.length > 3) { alert("Up to 3 photos, please."); inp.value = ""; return; }
-    [...inp.files].forEach(f => { const i = new Image(); i.src = URL.createObjectURL(f); box.appendChild(i); });
-  }));
+  // Photos: pick several at once or add more over several picks, with previews and a remove button.
+  // The chosen files are kept in a list and put back into the input, so a new pick adds instead of replacing.
+  document.querySelectorAll("input[type=file][name=photos]").forEach(inp => {
+    const form = inp.closest("form"), box = form.querySelector(".previews");
+    const MAX = 3, existing = +(inp.dataset.existing || 0);
+    let files = [];
+    const room = () => MAX - (existing - form.querySelectorAll("input[name=remove_photo]:checked").length);
+    const note = document.createElement("div"); note.className = "photo-note"; box.insertAdjacentElement("afterend", note);
+    const sync = () => {
+      const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); inp.files = dt.files;
+      box.innerHTML = "";
+      files.forEach((f, i) => {
+        const fig = document.createElement("figure"), img = new Image(), x = document.createElement("button");
+        img.src = URL.createObjectURL(f); img.alt = f.name;
+        x.type = "button"; x.className = "rm"; x.setAttribute("aria-label", "Remove " + f.name); x.textContent = "×";
+        x.addEventListener("click", () => { files.splice(i, 1); sync(); });
+        fig.append(img, x); box.appendChild(fig);
+      });
+      const left = room() - files.length;
+      note.textContent = files.length ? (left > 0 ? `${files.length} added. You can add ${left} more.` : "That's the maximum of 3 photos.") : "";
+      inp.classList.remove("invalid"); const m = inp.nextElementSibling; if (m && m.classList.contains("field-msg")) m.remove();
+    };
+    inp.addEventListener("change", () => {
+      const picked = [...inp.files].filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name));
+      const fresh = picked.filter(f => !files.some(g => g.name === f.name && g.size === f.size));
+      const space = Math.max(0, room() - files.length);
+      files = files.concat(fresh.slice(0, space));
+      sync();
+      if (fresh.length > space) note.textContent = `Only ${MAX} photos in total, so ${fresh.length - space} ${fresh.length - space === 1 ? "wasn't" : "weren't"} added.`;
+    });
+    form.querySelectorAll("input[name=remove_photo]").forEach(c => c.addEventListener("change", sync));
+  });
 
   const LOADED = Date.now();
   // Form checks: point at the exact field that needs fixing instead of reloading the page
@@ -152,6 +178,7 @@
     const fields = () => [...form.elements].filter(el => el.name && !el.disabled && el.type !== "hidden"
       && el.type !== "radio" && el.type !== "checkbox" && !el.closest("[hidden]") && el.tagName !== "BUTTON");
     form.addEventListener("submit", e => {
+      if (e.submitter && e.submitter.formNoValidate) return;   // e.g. "Not mine" next to the claim box
       let first = null;
       fields().forEach(el => { const m = problem(el, form); if (m) { showErr(el, m); first = first || el; } else clearErr(el); });
       if (first) {
