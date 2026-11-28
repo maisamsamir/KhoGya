@@ -39,18 +39,18 @@ def test_signup_requires_profile_then_password_login():
         r = c.post("/welcome", data={"csrf": csrf, "name": "New Student", "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022", "cms_id": "512345",
                                      "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
         assert "all set" in r.text and "<h1>My reports" in r.text  # back to where they were going
-        assert "Hi New" in c.get("/").text
+        assert "Hey, New Student!" in c.get("/").text
         # sign-out asks first
         assert "Sign out?" in c.get("/logout").text
         c.post("/logout", data={"csrf": csrf})
-        assert "Hi New" not in c.get("/").text
+        assert "Hey, New Student!" not in c.get("/").text
     with TestClient(app) as c:
         r = c.post("/login", data={"csrf": _csrf(c), "email": "new.student@seecs.edu.pk", "password": "nope-nope-1"},
                    follow_redirects=True)
         assert "Wrong email or password" in r.text
         r = c.post("/login", data={"csrf": _csrf(c), "email": "New.Student@seecs.edu.pk", "password": PASSWORD},
                    follow_redirects=True)
-        assert "Hi New" in r.text
+        assert "Hey, New Student!" in r.text
 
 
 def test_lockout_after_wrong_passwords():

@@ -198,3 +198,21 @@ def test_not_mine_refills_top3_and_finder_quiet_until_claim():
         assert "Match confirmed" in finder.get("/notifications").text
         assert "confirmed your" in owner.get("/notifications").text
         assert owner.get(f"/reports/{lost_id}").status_code == 200
+
+
+def test_found_item_takes_one_photo():
+    with TestClient(app) as finder:
+        login(finder, "one.photo@seecs.edu.pk")
+        cf = csrf_of(finder)
+        t = now(); fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
+        data = {"csrf": cf, "category": "Keys", "title": "bunch of keys", "loc_from": str(locations.find("SMME").id),
+                "time_from": fmt(t - timedelta(hours=1)), "time_to": fmt(t)}
+        two = [("photos", ("a.png", png((1, 2, 3)), "image/png")), ("photos", ("b.png", png((4, 5, 6)), "image/png"))]
+        r = finder.post("/report/found", data=data, files=two)
+        assert r.status_code == 400 and "just one photo" in r.text
+        r = finder.post("/report/found", data=data, files=two[:1], follow_redirects=True)
+        rid = int(re.search(r"/reports/(\d+)", str(r.url)).group(1))
+        # editing with a new photo replaces the old one
+        r = finder.post(f"/reports/{rid}/edit", data=data, files=[("photos", ("c.png", png((7, 8, 9)), "image/png"))],
+                        follow_redirects=True)
+        assert len(re.findall(r'src="/photo/\d+"', finder.get(f"/reports/{rid}").text)) == 1

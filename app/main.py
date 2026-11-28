@@ -508,6 +508,8 @@ async def report_submit(
             Report.user_id == user.id, Report.kind == "lost", Report.created_at > now() - timedelta(days=1)))
         if today >= config.MAX_LOST_REPORTS_PER_DAY:
             return fail("You've reached today's limit of lost reports.", "")
+    if kind == "found" and sum(1 for f in photos or [] if f and f.filename) > 1:
+        return fail("A found item takes just one photo. Pick the clearest one.")
     try:
         blobs = await _read_photos(photos)
     except ValueError as e:
@@ -583,10 +585,14 @@ async def report_edit(
     if err:
         return fail(err)
     keep = [p for p in r.photos if p.id not in set(remove_photo)]
+    if r.kind == "found" and sum(1 for f in photos or [] if f and f.filename) > 1:
+        return fail("A found item takes just one photo. Pick the clearest one.")
     try:
         blobs = await _read_photos(photos)
     except ValueError as e:
         return fail(str(e))
+    if r.kind == "found" and blobs:
+        keep = []  # found items have one photo: a new one replaces the old
     if len(keep) + len(blobs) > config.MAX_PHOTOS:
         return fail(f"Up to {config.MAX_PHOTOS} photos in total. Remove one first.")
     if r.kind == "found" and not keep and not blobs:
