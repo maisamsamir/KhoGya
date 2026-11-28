@@ -47,7 +47,8 @@
   {% set u = other.user %}
   <dl class="meta">
     <dt>Name</dt><dd><b>{{ u.name }}</b></dd>
-    <dt>School</dt><dd>{{ u.school }}{% if u.program %} · {{ u.program }}{% endif %}{% if u.batch %} · batch {{ u.batch }}{% endif %}</dd>
+    {% if u.program %}<dt>Department</dt><dd>{{ u.program }}</dd>{% endif %}
+    {% if u.batch %}<dt>Batch</dt><dd>{{ u.batch }}</dd>{% endif %}
     <dt>Phone</dt><dd><a href="tel:{{ u.phone }}">{{ u.phone }}</a> · <a href="https://wa.me/{{ u.phone|replace(' ', '')|replace('-', '')|replace('+', '')|regex_pk }}" target="_blank" rel="noopener">WhatsApp</a></dd>
     <dt>Email</dt><dd><a href="mailto:{{ u.email }}">{{ u.email }}</a></dd>
     {% if m.found.kept_at %}<dt>Item is at</dt><dd>{{ m.found.kept_at }}</dd>{% endif %}

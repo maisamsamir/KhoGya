@@ -97,7 +97,7 @@ def test_full_flow():
         assert "scratch near the cap" in page and "owner.bscs@seecs.edu.pk" not in page
         finder.post(f"/matches/{mid}/confirm", data={"csrf": cf})
         page = owner.get(f"/matches/{mid}").text
-        assert "finder@nust.edu.pk" in page and "0300 1234567" in page and "BSCS" in page and "batch 2022" in page
+        assert "finder@nust.edu.pk" in page and "0300 1234567" in page and "BSCS" in page and "2022" in page and "SEECS" not in page.split("The finder")[1].split("</dl>")[0]
         assert "wa.me/923001234567" in page
         from app.db import SessionLocal, User
         from sqlalchemy import select
