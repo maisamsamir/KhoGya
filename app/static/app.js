@@ -46,32 +46,35 @@
     document.querySelectorAll("details.menu[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; });
   });
 
-  // Filter the place lists as you type. Text that matches nothing never changes the choice;
-  // the full list comes back and a hint suggests writing it under "Exact spot".
+  // Place search box. It only narrows the list: a place is picked for you only when exactly one place
+  // fits what you typed. Text that fits nothing never picks anything, and the form won't send until
+  // a place is chosen from the list (see "place" in the form checks below).
   const STOP = new Set(["near", "the", "at", "in", "of", "by", "on", "to", "and", "outside", "inside", "behind", "front"]);
+  const placeWords = v => v.toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w));
+  const placeFits = (o, words) => words.every(w => o.textContent.toLowerCase().includes(w));
   document.querySelectorAll(".place-filter").forEach(inp => {
     const fs = inp.closest("fieldset");
     const hint = document.createElement("div"); hint.className = "place-hint"; hint.hidden = true;
     inp.insertAdjacentElement("afterend", hint);
+    fs.querySelectorAll("select.place").forEach(s => s.addEventListener("change", () => {
+      s.dataset.picked = "user";                       // chosen by hand from the list
+      if (inp.classList.contains("invalid")) clearErr(inp);
+    }));
     const apply = () => {
-      const words = inp.value.toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w));
-      const selects = [...fs.querySelectorAll("select.place")];
-      const test = o => words.every(w => o.textContent.toLowerCase().includes(w));
-      const any = words.length && selects.some(s => [...s.options].some(o => o.value && test(o)));
-      selects.forEach(s => {
-        [...s.options].forEach(o => { if (o.value) o.hidden = !!(any && !test(o) && !o.selected); });
+      const words = placeWords(inp.value);
+      const from = fs.querySelector("select[name=loc_from]");
+      const hits = [...from.options].filter(o => o.value && placeFits(o, words));
+      fs.querySelectorAll("select.place").forEach(s => {
+        [...s.options].forEach(o => { if (o.value) o.hidden = !!(words.length && hits.length && !placeFits(o, words) && !o.selected); });
         s.querySelectorAll("optgroup").forEach(g => { g.hidden = ![...g.children].some(o => !o.hidden); });
-        if (any && s.name === "loc_from" && (!s.value || !test(s.selectedOptions[0]))) {
-          // the current choice doesn't fit what was typed: offer the best fitting place instead
-          const hit = [...s.options].find(o => o.value && test(o));
-          if (hit) s.value = hit.value;
-          [...s.options].forEach(o => { if (o.value) o.hidden = !test(o); });
-          s.querySelectorAll("optgroup").forEach(g => { g.hidden = ![...g.children].some(o => !o.hidden); });
-        }
       });
-      if (words.length && !any) {
-        hint.textContent = `No place matches "${inp.value.trim()}". Pick the closest place from the list, and write the detail under "Exact spot".`;
+      if (words.length && hits.length === 1) { from.value = hits[0].value; from.dataset.picked = "auto"; }
+      else if (from.dataset.picked === "auto") { from.value = ""; delete from.dataset.picked; }   // undo our own guess
+      if (words.length && !hits.length) {
+        hint.textContent = `"${inp.value.trim()}" isn't on the list. Pick the closest place from the list, and write the detail under "Exact spot".`;
         hint.hidden = false;
+      } else if (words.length && hits.length > 1 && !from.value) {
+        hint.textContent = `${hits.length} places fit. Pick one from the list below.`; hint.hidden = false;
       } else hint.hidden = true;
     };
     inp.addEventListener("input", apply);
@@ -143,6 +146,7 @@
     clearErr(el); el.classList.add("invalid");
     const d = document.createElement("div"); d.className = "field-msg"; d.textContent = msg;
     anchorOf(el).insertAdjacentElement("afterend", d);
+    if (el.classList.contains("place-filter")) { const h = el.parentNode.querySelector(".place-hint"); if (h) h.hidden = true; }
   };
   const problem = (el, form) => {
     const v = el.value, name = el.name;
@@ -170,6 +174,11 @@
       const p1 = form.querySelector("input[name=password]");
       if (p1 && (p1.value || v) && p1.value !== v) return "The two passwords don't match.";
     }
+    if (el.classList.contains("place-filter") && placeWords(v).length) {
+      const from = form.querySelector("select[name=loc_from]");
+      if (!from.value || (from.dataset.picked !== "user" && !placeFits(from.selectedOptions[0], placeWords(v))))
+        return `"${v.trim()}" isn't a place on the list. Pick a place from the list below, and put extra detail in "Exact spot".`;
+    }
     if (name === "time_from" && v) {
       const to = form.querySelector("[name=time_to]").value, t1 = new Date(v), t2 = to ? new Date(to) : null;
       const ch = form.querySelector(".chips[data-now]");  // server clock (campus time), not the device's
@@ -181,7 +190,7 @@
   };
   document.querySelectorAll("form[method=post]").forEach(form => {
     form.noValidate = true;
-    const fields = () => [...form.elements].filter(el => el.name && !el.disabled && el.type !== "hidden"
+    const fields = () => [...form.elements].filter(el => (el.name || el.classList.contains("place-filter")) && !el.disabled && el.type !== "hidden"
       && el.type !== "radio" && el.type !== "checkbox" && !el.closest("[hidden]") && el.tagName !== "BUTTON");
     form.addEventListener("submit", e => {
       if (e.submitter && e.submitter.formNoValidate) return;   // e.g. "Not mine" next to the claim box

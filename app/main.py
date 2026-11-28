@@ -464,6 +464,10 @@ def _validate(kind, category, title, time_from, time_to, loc_from, loc_to):
         return None, ("time_from", "Keep the time window under 14 days.")
     lf = locations.get(loc_from) if loc_from else None
     lt = locations.get(loc_to) if loc_to else None
+    if loc_from and not lf:
+        return None, ("loc_from", "Pick a place from the list. Put extra detail in \"Exact spot\".")
+    if loc_to and not lt:
+        return None, ("loc_to", "Pick a place from the list. Put extra detail in \"Exact spot\".")
     if kind == "found" and not lf:
         return None, ("loc_from", "Say where you found it.")
     return dict(category=category, title=title, time_from=t1, time_to=t2,
