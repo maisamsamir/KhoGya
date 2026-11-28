@@ -1,7 +1,7 @@
 [hidden]{display:none!important}
 :root{
-  /* palette: deep #2B5748, mid #618764, sage #9CB080 */
-  --bg:#f1f4ec;--card:#fff;--ink:#1a2620;--muted:#5d6a60;--line:#dfe6d6;
+  /* palette: slate #273338 (text), deep #2B5748, mid #618764, sage #9CB080 */
+  --bg:#f1f4ec;--card:#fff;--ink:#273338;--muted:#5d6a60;--line:#dfe6d6;
   --brand:#2B5748;--brand-dark:#1f4035;--brand-mid:#618764;--sage:#9CB080;--brand-soft:#e7eedf;
   --logo-bg:#1c2321;--logo-accent:#2dd4bf;
   --lost:#c2410c;--lost-soft:#fff0e6;--found:#2B5748;--found-soft:#e7eedf;
@@ -42,7 +42,7 @@ main{max-width:920px;margin:0 auto;padding:20px 16px 8px}
   .menu summary .uname{display:none}
 }
 
-footer{color:var(--muted);font-size:13px;text-align:center;padding:28px 16px}
+footer{background:#273338;color:#c9d2cf;font-size:13px;text-align:center;padding:22px 16px;margin-top:32px}footer a{color:#cfe0c4}
 h1{font-size:28px;margin:.1em 0 .4em;letter-spacing:-.4px}h2{font-size:19px;margin:1.6em 0 .6em;letter-spacing:-.2px}
 .muted{color:var(--muted)}.center{text-align:center}
 
