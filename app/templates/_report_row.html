@@ -1,7 +1,7 @@
 {# expects `it` = {"r": report, "status": text, "tone": tone} #}
 {% set r = it.r %}
 <a class="card rrow" href="/reports/{{ r.id }}">
-  {% if r.photos %}<img class="thumb" src="/photo/{{ r.photos[0].id }}" alt="" loading="lazy">{% else %}<span class="thumb">{{ '❓' if r.kind == 'lost' else '📦' }}</span>{% endif %}
+  {% if r.photos %}<img class="thumb" src="/photo/{{ r.photos[0].id }}" alt="" loading="lazy">{% else %}<span class="thumb">{% if r.kind == 'lost' %}<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M11 8v3.5M11 14h.01"/></svg>{% else %}<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>{% endif %}</span>{% endif %}
   <div>
     <span class="tag {{ r.kind }}">{{ r.kind }}</span> <small>{{ r.category }} · #{{ r.id }}</small>
     <b>{{ r.title }}</b>
