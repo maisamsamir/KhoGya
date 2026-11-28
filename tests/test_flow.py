@@ -106,6 +106,9 @@ def test_full_flow():
         assert cms and cms not in page
         finder.post(f"/matches/{mid}/note", data={"csrf": cf, "note": "Free after 3 pm at the SEECS cafe"})
         assert "Free after 3 pm at the SEECS cafe" in owner.get(f"/matches/{mid}").text
+        r = owner.post(f"/matches/{mid}/handover", data={"csrf": co, "place": "SEECS reception", "when": "2020-11-04T10:00"},
+                       follow_redirects=True)
+        assert "Enter when the handover happened" in r.text  # dates before the item went missing are refused
         owner.post(f"/matches/{mid}/handover", data={"csrf": co, "place": "SEECS reception", "when": ""})
         finder.post(f"/matches/{mid}/handover", data={"csrf": cf, "place": "", "when": ""})
         page = owner.get(f"/matches/{mid}").text

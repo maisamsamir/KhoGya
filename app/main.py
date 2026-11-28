@@ -657,6 +657,7 @@ def match_detail(mid: int, request: Request, user=Depends(user_required), db=Dep
     m, role = _match_for(db, mid, user)
     logs = db.scalars(select(LogEntry).where(LogEntry.match_id == m.id).order_by(LogEntry.id)).all()
     return render(request, "match_detail.html", db, m=m, role=role, logs=logs,
+                  now_iso=(now() + timedelta(minutes=10)).isoformat(timespec="minutes"),
                   contacts_shared=m.status in ("confirmed", "handed_over"))
 
 
@@ -743,16 +744,23 @@ def match_handover(mid: int, request: Request, place: str = Form(""), when: str 
     m, role = _match_for(db, mid, user)
     if m.status != "confirmed":
         raise HTTPException(400)
+    when_at = None
+    if when.strip():
+        try:
+            when_at = _parse_dt(when)
+        except ValueError:
+            when_at = None
+        earliest = min(m.found.time_from, m.lost.time_from).replace(hour=0, minute=0)
+        if when_at is None or when_at > now() + timedelta(minutes=10) or when_at < earliest:
+            flash(request, f"Enter when the handover happened: between {earliest:%d %b} and now.", "err")
+            return back(f"/matches/{mid}")
     if role == "owner":
         m.owner_confirmed = True
     else:
         m.finder_confirmed = True
     if place.strip():
         m.handover_place = place.strip()[:200]
-    try:
-        m.handover_at = _parse_dt(when) if when else (m.handover_at or now())
-    except ValueError:
-        m.handover_at = now()
+    m.handover_at = when_at or m.handover_at or now()
     matching.log_event(db, m, user.id, "handover_" + role,
                        f"{role} confirmed handover at {m.handover_place or 'campus'} on {m.handover_at:%d %b %Y %H:%M}. {note.strip()[:300]}")
     other = m.found if role == "owner" else m.lost

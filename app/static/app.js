@@ -77,7 +77,7 @@
     program: "Enter your degree programme / department, like BSCS or BEE.",
     batch: "Choose your batch (the year you joined NUST).",
     cms_id: "Enter your CMS ID: the 5–7 digit number on your NUST student card.",
-    email: "Enter your NUST email address.", code: "Enter the 6-digit code from the email.",
+    email: "Enter your NUST email address.", when: "Enter when the handover happened. It can't be in the future or before the item went missing.", code: "Enter the 6-digit code from the email.",
   };
   const anchorOf = el => el.closest(".pw-wrap") || el;
   const clearErr = el => {
@@ -102,7 +102,7 @@
       return "";
     }
     if (el.validity.valueMissing) return MSG[name] || (el.tagName === "SELECT" ? "Please choose one." : "Please fill this in.");
-    if (!el.checkValidity()) return MSG[name] || el.validationMessage;
+    if (!el.checkValidity()) return (el.validity.rangeUnderflow || el.validity.rangeOverflow) && MSG[name] ? MSG[name] : (MSG[name] || el.validationMessage);
     if (name === "first_name" || name === "surname") { if (v.trim().length < 1) return MSG[name]; }
     if (name === "phone" && v) { const n = v.replace(/\D/g, "").length; if (n < 10 || n > 15) return MSG.phone; }
     if (name === "password" && (el.required || v)) {
