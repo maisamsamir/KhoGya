@@ -12,7 +12,7 @@
     <dt>{{ 'Lost' if r.kind == 'lost' else 'Found' }} at</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}</dd>
     <dt>Exact spot</dt><dd>{{ r.place_note or '–' }}</dd>
     <dt>Time window</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
-    {% if r.kind == 'found' %}<dt>Item is now at</dt><dd>{{ r.kept_at or '–' }}</dd>{% endif %}
+    {% if r.kept_at %}<dt>Item is now at</dt><dd>{{ r.kept_at or '–' }}</dd>{% endif %}
     <dt>Created</dt><dd>{{ r.created_at|dt }}</dd>
     {% if r.renewed_at %}<dt>Renewed</dt><dd>{{ r.renewed_at|dt }}</dd>{% endif %}
     {% if expires %}<dt>Expires</dt><dd>{{ expires|dt }}</dd>{% endif %}

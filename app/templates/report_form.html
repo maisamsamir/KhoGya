@@ -14,7 +14,7 @@
 </select>
 {% endmacro %}
 {% block content %}
-<form method="post" action="{{ '/reports/%d/edit'|format(r.id) if editing else '/report/' ~ kind }}" enctype="multipart/form-data" class="panel" id="reportForm" data-no-enter data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
+<form method="post" action="{{ '/reports/%d/edit'|format(r.id) if editing else '/report/' ~ kind }}" enctype="multipart/form-data" class="panel" id="reportForm" data-kind="{{ kind }}" data-no-enter data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
   {% if editing %}<p><a href="/reports/{{ r.id }}">← Back to the report</a></p>{% endif %}
   <h1>{{ ('Edit lost report' if kind == 'lost' else 'Edit found report') if editing else ('What did you lose?' if kind == 'lost' else 'What did you find?') }}</h1>
   {% if kind == 'found' %}<p class="muted">Your report is private. It is never listed publicly. Only people whose lost report matches it will see the photo, and you decide who gets it back.</p>{% endif %}
@@ -62,10 +62,6 @@
       <label>To<input type="datetime-local" name="time_to" required value="{{ v.time_to }}"></label>
     </div>
   </fieldset>
-
-  {% if kind == 'found' %}
-  <label>Where is the item now?<input name="kept_at" maxlength="200" value="{{ v.kept_at }}" placeholder="e.g. with me / SEECS reception"></label>
-  {% endif %}
 
   {% if editing and r.photos %}
   <p style="margin:14px 0 0;font-weight:600;font-size:14px">Current photos <span class="muted" style="font-weight:400">(tick to remove)</span></p>
