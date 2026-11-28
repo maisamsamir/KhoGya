@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}{{ 'Report lost item' if kind == 'lost' else 'Report found item' }}{% endblock %}
 {% set editing = r is defined and r %}
 {% macro place_select(name, required=False, selected=None) %}
-<select name="{{ name }}" {% if required %}required{% endif %} class="place">
+<select name="{{ name }}" {% if required %}required{% endif %} class="place" autocomplete="off">
   <option value="">{% if required %}Choose a place{% else %}Not sure{% endif %}</option>
   {% set zs = zones() %}
   {% for zid, zname in zs.items() %}
@@ -40,7 +40,7 @@
       <label><input type="radio" name="_mode" value="route" {{ 'checked' if v._mode == 'route' }}> Somewhere on a route</label>
     </div>
     {% endif %}
-    <input type="search" class="place-filter" placeholder="Type to filter places (e.g. C3, SEECS, library)">
+    <input type="search" class="place-filter" autocomplete="off" placeholder="Type to filter places (e.g. C3, SEECS, library)">
     <div class="grid2">
       <label><span class="lbl-from">{{ 'Place' if kind == 'lost' else 'Place' }}</span>{{ place_select('loc_from', kind == 'found', v.loc_from) }}</label>
       {% if kind == 'lost' %}<label class="route-to" {{ '' if v._mode == 'route' else 'hidden' }}>To{{ place_select('loc_to', False, v.loc_to) }}</label>{% endif %}

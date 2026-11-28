@@ -69,7 +69,9 @@
         s.querySelectorAll("optgroup").forEach(g => { g.hidden = ![...g.children].some(o => !o.hidden); });
       });
       if (words.length && hits.length === 1) { from.value = hits[0].value; from.dataset.picked = "auto"; }
-      else if (from.dataset.picked === "auto") { from.value = ""; delete from.dataset.picked; }   // undo our own guess
+      else if (from.value && (from.dataset.picked === "auto" || (words.length && !placeFits(from.selectedOptions[0], words)))) {
+        from.value = ""; delete from.dataset.picked;   // never leave a place showing that doesn't fit what was typed
+      }
       if (words.length && !hits.length) {
         hint.textContent = `"${inp.value.trim()}" isn't on the list. Pick the closest place from the list, and write the detail under "Exact spot".`;
         hint.hidden = false;
