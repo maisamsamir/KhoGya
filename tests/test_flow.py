@@ -14,12 +14,20 @@ def png(color):
     b = io.BytesIO(); Image.new("RGB", (64, 64), color).save(b, "PNG"); return b.getvalue()
 
 
-def login(c, email):
-    page = c.get("/login").text
+PASSWORD = "campus-pass-42"
+
+
+def login(c, email, setup=True):
+    """Sign up with an emailed code and (optionally) finish the profile setup."""
+    page = c.get("/signup").text
     csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
-    r = c.post("/login", data={"email": email, "csrf": csrf, "next": "/"}, follow_redirects=True)
+    r = c.post("/login/code", data={"email": email, "csrf": csrf, "next": "/", "mode": "signup"}, follow_redirects=True)
     code = re.search(r"your code is (\d{6})", r.text).group(1)
-    c.post("/login/verify", data={"code": code, "csrf": csrf}, follow_redirects=True)
+    r = c.post("/login/verify", data={"code": code, "csrf": csrf}, follow_redirects=True)
+    if setup and "Set up your profile" in r.text:
+        c.post("/welcome", data={"csrf": csrf, "name": email.split("@")[0].replace(".", " ").title(),
+                                 "phone": "0300 1234567", "school": "SEECS",
+                                 "password": PASSWORD, "password2": PASSWORD})
     return csrf
 
 
@@ -110,8 +118,8 @@ def test_no_confident_match():
 
 def test_non_nust_rejected():
     with TestClient(app) as c:
-        csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/login").text).group(1)
-        r = c.post("/login", data={"email": "a@gmail.com", "csrf": csrf}, follow_redirects=True)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/signup").text).group(1)
+        r = c.post("/login/code", data={"email": "a@gmail.com", "csrf": csrf, "mode": "signup"}, follow_redirects=True)
         assert "Please use your NUST email" in r.text
 
 

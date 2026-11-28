@@ -1,0 +1,31 @@
+{% extends "admin/base.html" %}{% block title %}Report #{{ r.id }}{% endblock %}{% block heading %}Report #{{ r.id }}{% endblock %}
+{% block bar %}<a href="/admin/reports">← All reports</a>{% endblock %}
+{% block content %}
+<div class="grid">
+<section class="box">
+  <p><span class="chip k-{{ r.kind }}">{{ r.kind }}</span> <span class="chip st-{{ r.status }}">{{ r.status }}</span></p>
+  <h2 style="margin:.3em 0">{{ r.title }}</h2>
+  <p>{{ r.description }}</p>
+  <dl class="meta">
+    <dt>Category</dt><dd>{{ r.category }}</dd>
+    <dt>Place</dt><dd>{{ describe_place(r.loc_from, r.loc_to) }}{% if r.place_note %} · {{ r.place_note }}{% endif %}</dd>
+    <dt>Time</dt><dd>{{ r.time_from|dt }} to {{ r.time_to|dt }}</dd>
+    {% if r.kept_at %}<dt>Kept at</dt><dd>{{ r.kept_at }}</dd>{% endif %}
+    <dt>Created</dt><dd>{{ r.created_at|dt }}</dd>
+    {% if r.closed_at %}<dt>Closed</dt><dd>{{ r.closed_at|dt }}</dd>{% endif %}
+  </dl>
+  {% if r.photos %}<div class="thumbs">{% for p in r.photos %}<img src="/admin/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
+</section>
+<section class="box">
+  <h2>Reported by</h2>
+  <dl class="meta"><dt>Name</dt><dd>{{ r.user.name }}</dd><dt>Email</dt><dd>{{ r.user.email }}</dd><dt>Phone</dt><dd>{{ r.user.phone }}</dd><dt>School</dt><dd>{{ r.user.school or '–' }}</dd></dl>
+  <h2>Matches</h2>
+  {% for m in matches %}
+  {% set other = m.found if r.kind == 'lost' else m.lost %}
+  <div class="srow wide"><span><a href="/admin/reports/{{ other.id }}">{{ other.title }}</a> <small class="muted">#{{ m.id }}</small></span><div class="track"><div class="fill ok" style="width:{{ (m.score * 100)|round|int }}%"></div></div><b>{{ (m.score * 100)|round|int }}%</b></div>
+  <p class="small muted" style="margin:-4px 0 10px">{{ m.status|replace('_', ' ') }}</p>
+  {% else %}<p class="muted">No matches.</p>{% endfor %}
+</section>
+</div>
+<section class="box"><div class="box-head"><h2>History</h2></div>{% set recent = logs %}{% include "admin/_log_table.html" with context %}</section>
+{% endblock %}

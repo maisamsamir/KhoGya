@@ -1,0 +1,7 @@
+{% set rows = recent if recent is defined else logs %}
+<div class="tablewrap"><table>
+<thead><tr><th>When</th><th>Match</th><th>Who</th><th>Action</th><th>Note</th></tr></thead>
+<tbody>
+{% for e in rows %}<tr><td class="nowrap">{{ e.created_at|dt }}</td><td>#{{ e.match_id }}</td><td>{{ e.actor.email if e.actor else 'system' }}</td><td><span class="chip a-{{ e.action }}">{{ e.action|replace('_', ' ') }}</span></td><td>{{ e.note }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing yet.</td></tr>{% endfor %}
+</tbody></table></div>

@@ -1,0 +1,79 @@
+import re
+
+from fastapi.testclient import TestClient
+
+from app import auth
+from app.main import app
+from tests.test_flow import PASSWORD, login
+
+
+def _csrf(c, path="/login"):
+    return re.search(r'name="csrf" value="([^"]+)"', c.get(path).text).group(1)
+
+
+def test_password_hashing():
+    h = auth.hash_password("correct horse 9")
+    assert h.startswith("scrypt$") and auth.check_password("correct horse 9", h)
+    assert not auth.check_password("wrong", h)
+    assert auth.password_problem("short", "short")
+    assert auth.password_problem("12345678", "12345678")
+    assert auth.password_problem("abcd1234x", "abcd1234y")
+    assert auth.password_problem("abcd1234x", "abcd1234x") is None
+
+
+def test_phone_check():
+    assert auth.clean_phone("0300 1234567") and auth.clean_phone("+92 300-1234567")
+    assert not auth.clean_phone("12345") and not auth.clean_phone("call me")
+
+
+def test_signup_requires_profile_then_password_login():
+    with TestClient(app) as c:
+        login(c, "new.student@seecs.edu.pk", setup=False)
+        r = c.get("/my")
+        assert "Set up your profile" in r.text  # can't use the app before finishing the profile
+        csrf = _csrf(c, "/welcome")
+        r = c.post("/welcome", data={"csrf": csrf, "name": "N", "phone": "0300 1234567", "school": "SEECS",
+                                     "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
+        assert "Enter your full name" in r.text
+        r = c.post("/welcome", data={"csrf": csrf, "name": "New Student", "phone": "0300 1234567", "school": "SEECS",
+                                     "password": PASSWORD, "password2": PASSWORD}, follow_redirects=True)
+        assert "all set" in r.text and "<h1>My reports" in r.text  # back to where they were going
+        assert "Hi New" in c.get("/").text
+        # sign-out asks first
+        assert "Sign out?" in c.get("/logout").text
+        c.post("/logout", data={"csrf": csrf})
+        assert "Hi New" not in c.get("/").text
+    with TestClient(app) as c:
+        r = c.post("/login", data={"csrf": _csrf(c), "email": "new.student@seecs.edu.pk", "password": "nope-nope-1"},
+                   follow_redirects=True)
+        assert "Wrong email or password" in r.text
+        r = c.post("/login", data={"csrf": _csrf(c), "email": "New.Student@seecs.edu.pk", "password": PASSWORD},
+                   follow_redirects=True)
+        assert "Hi New" in r.text
+
+
+def test_lockout_after_wrong_passwords():
+    with TestClient(app) as c:
+        login(c, "locked.out@nust.edu.pk")
+    with TestClient(app) as c:
+        for _ in range(5):
+            c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": "bad-password-0"})
+        r = c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": PASSWORD},
+                   follow_redirects=True)
+        assert "Too many wrong passwords" in r.text
+
+
+def test_students_dont_see_global_numbers_and_admin_is_separate():
+    with TestClient(app) as c:
+        assert "returned so far" not in c.get("/").text
+        login(c, "plain.student@nust.edu.pk")
+        home = c.get("/").text
+        assert "returned on campus" not in home and "Admin console" not in home
+        assert c.get("/admin").status_code == 404 and c.get("/admin/users").status_code == 404
+    with TestClient(app) as c:
+        login(c, "admin@nust.edu.pk")
+        assert "Admin console" in c.get("/").text
+        dash = c.get("/admin").text
+        assert "Khogya Admin" in dash and "Matches made" in dash and "Student site" in dash
+        assert "plain.student@nust.edu.pk" in c.get("/admin/users").text
+        assert c.get("/admin/reports").status_code == 200 and c.get("/admin/log").status_code == 200

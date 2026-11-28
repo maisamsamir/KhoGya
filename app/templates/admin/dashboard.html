@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+{% block bar %}<span class="muted">{{ stats.now|dt }}</span>{% endblock %}
+{% block content %}
+<div class="kpis">
+  <div><span>Users</span><b>{{ users }}</b></div>
+  <div><span>Lost reports</span><b>{{ stats.lost }}</b><small>{{ open_lost }} open</small></div>
+  <div><span>Found reports</span><b>{{ stats.found }}</b><small>{{ open_found }} open</small></div>
+  <div><span>Matches made</span><b>{{ matches_total }}</b></div>
+  <div><span>Items returned</span><b>{{ returned }}</b><small>{% if lost_total %}{{ (returned / lost_total * 100)|round|int }}% of lost{% endif %}</small></div>
+  <div><span>Avg. time to return</span><b>{% if avg_h is none %}–{% elif avg_h < 1 %}{{ (avg_h * 60)|round|int }} min{% elif avg_h < 48 %}{{ avg_h|round(1) }} h{% else %}{{ (avg_h / 24)|round(1) }} d{% endif %}</b></div>
+</div>
+
+<div class="grid">
+  <section class="box">
+    <div class="box-head"><h2>Reports per day</h2>
+      <div class="legend"><span><i class="l"></i>Lost</span><span><i class="f"></i>Found</span></div></div>
+    <div class="bars">
+      {% for d in per_day %}
+      <div class="col" title="{{ d.day.strftime('%d %b') }}: {{ d.lost }} lost, {{ d.found }} found">
+        {% if d.lost + d.found %}<span>{{ d.lost + d.found }}</span>{% endif %}
+        <div class="stack"><i class="l" style="height:{{ (d.lost / peak * 130)|round|int }}px"></i><i class="f" style="height:{{ (d.found / peak * 130)|round|int }}px"></i></div>
+        <span>{{ d.day.strftime('%d') }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="box">
+    <div class="box-head"><h2>Matches by status</h2></div>
+    {% set total = by_status.values()|sum %}
+    {% for k, v in by_status|dictsort %}
+    <div class="srow"><span>{{ k|replace('_', ' ')|capitalize }}</span><div class="track"><div class="fill s-{{ k }}" style="width:{{ (v / total * 100)|round|int if total else 0 }}%"></div></div><b>{{ v }}</b></div>
+    {% else %}<p class="muted">No matches yet.</p>{% endfor %}
+  </section>
+</div>
+
+<section class="box">
+  <div class="box-head"><h2>Matching accuracy: top-3</h2>{% if evaluation %}<span class="muted">{{ evaluation.label }} · {{ evaluation.n }} lost items with a true match</span>{% endif %}</div>
+  {% if evaluation %}
+  {% for row in evaluation.rows %}
+  <div class="srow wide"><span>{{ row.name }}</span><div class="track"><div class="fill {{ 'base' if 'Keyword' in row.name else 'ok' }}" style="width:{{ (row.top3 * 100)|round|int }}%"></div></div><b>{{ (row.top3 * 100)|round|int }}%</b></div>
+  {% endfor %}
+  {% else %}<p class="muted">No evaluation yet. Run <code>python -m scripts.evaluate --data eval/real</code> and redeploy.</p>{% endif %}
+  <p class="muted small">Ranker in use: {{ stats.ranker }}.</p>
+</section>
+
+<section class="box">
+  <div class="box-head"><h2>Latest activity</h2><a href="/admin/log">Full log →</a></div>
+  {% include "admin/_log_table.html" with context %}
+</section>
+{% endblock %}

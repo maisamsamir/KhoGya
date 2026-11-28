@@ -1,6 +1,7 @@
 """Email sign-in with a 6-digit code, limited to NUST email domains."""
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import timedelta
 
@@ -55,8 +56,9 @@ def verify_login(db, email: str, code: str) -> User | None:
     lc.used = True
     user = db.scalars(select(User).where(User.email == email)).first()
     if not user:
-        user = User(email=email, name=email.split("@")[0].split(".")[0].title())
+        user = User(email=email, name="")
         db.add(user)
+    user.failed_logins, user.locked_until, user.last_login = 0, None, now()
     db.commit()
     return user
 
@@ -68,3 +70,69 @@ def current_user(request: Request, db) -> User | None:
 
 def is_admin(user) -> bool:
     return bool(user and user.email in config.ADMIN_EMAILS)
+
+
+# ------------------------------------------------------------------ passwords
+_SCRYPT = dict(n=2**14, r=8, p=1, dklen=32)
+MIN_PASSWORD = 8
+MAX_FAILS = 5
+LOCK_MINUTES = 15
+
+
+def hash_password(pw: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(pw.encode(), salt=salt, **_SCRYPT)
+    return f"scrypt${salt.hex()}${dk.hex()}"
+
+
+def check_password(pw: str, stored: str | None) -> bool:
+    if not stored or not stored.startswith("scrypt$"):
+        return False
+    _, salt, dk = stored.split("$")
+    test = hashlib.scrypt((pw or "").encode(), salt=bytes.fromhex(salt), **_SCRYPT)
+    return hmac.compare_digest(test.hex(), dk)
+
+
+def password_problem(pw: str, confirm: str) -> str | None:
+    if len(pw or "") < MIN_PASSWORD:
+        return f"Use at least {MIN_PASSWORD} characters for your password."
+    if pw != confirm:
+        return "The two passwords don't match."
+    if pw.isdigit() or pw.lower() in {"password", "password1", "12345678", "khogya123"}:
+        return "That password is too easy to guess. Mix letters and numbers."
+    return None
+
+
+def password_login(db, email: str, pw: str) -> tuple[User | None, str | None]:
+    """Returns (user, error). Locks the account for 15 minutes after 5 wrong passwords."""
+    email = (email or "").strip().lower()
+    user = db.scalars(select(User).where(User.email == email)).first()
+    if not user or not user.password_hash:
+        check_password(pw, hash_password("x"))  # same timing whether or not the account exists
+        return None, "Wrong email or password. New here, or never set a password? Use \"Sign in with a code\"."
+    if user.locked_until and user.locked_until > now():
+        return None, "Too many wrong passwords. Try again in 15 minutes, or sign in with a code."
+    if not check_password(pw, user.password_hash):
+        user.failed_logins = (user.failed_logins or 0) + 1
+        if user.failed_logins >= MAX_FAILS:
+            user.locked_until, user.failed_logins = now() + timedelta(minutes=LOCK_MINUTES), 0
+        db.commit()
+        return None, "Wrong email or password."
+    user.failed_logins, user.locked_until, user.last_login = 0, None, now()
+    db.commit()
+    return user, None
+
+
+# ------------------------------------------------------------------ profile
+_PHONE = re.compile(r"^\+?[0-9][0-9 \-]{8,16}[0-9]$")
+
+
+def clean_phone(phone: str) -> str | None:
+    """Accepts 03xx-xxxxxxx, +92 3xx xxxxxxx and similar. Returns a tidy version or None."""
+    p = (phone or "").strip()
+    if not _PHONE.match(p):
+        return None
+    digits = re.sub(r"\D", "", p)
+    if not 10 <= len(digits) <= 15:
+        return None
+    return p

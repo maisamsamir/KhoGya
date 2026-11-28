@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}{{ 'Create account' if mode == 'signup' else 'Sign in with a code' }}{% endblock %}
+{% block content %}
+<form method="post" action="/login/code" class="panel narrow">
+  {% if mode == 'signup' %}
+  <h1>Create your account</h1>
+  <p class="muted">First we check that you're a NUST student or staff member: we'll email a 6-digit code to your NUST address. Then you'll set your name, phone and password.</p>
+  {% else %}
+  <h1>Sign in with a code</h1>
+  <p class="muted">We'll email a 6-digit code to your NUST address. You can set a new password afterwards in your profile.</p>
+  {% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="mode" value="{{ mode }}">
+  <label>NUST email<input type="email" name="email" required autocomplete="email" placeholder="you@seecs.edu.pk"></label>
+  <p class="muted small">Accepted: {% for d in domains %}@{{ d }}{% if not loop.last %}, {% endif %}{% endfor %} and their school subdomains.</p>
+  <button class="btn wide">Email me a code</button>
+  <p class="split"><a href="/login?next={{ next|urlencode }}">← Back to sign in</a></p>
+</form>
+{% endblock %}

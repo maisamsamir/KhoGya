@@ -5,8 +5,8 @@
   <h1>Lost something on campus?</h1>
   <p>Tell Khogya what you lost, where and when. Our AI privately compares it with items other students have found and shows you the 3 most likely matches.</p>
   <div class="actions">
-    <a class="btn" href="/login?next=/report/lost">I lost something</a>
-    <a class="btn ghost" href="/login?next=/report/found">I found something</a>
+    <a class="btn" href="/signup">Create an account</a>
+    <a class="btn ghost" href="/login">Sign in</a>
   </div>
   <p class="muted">Sign in with your NUST email. Found items are never shown in a public list, so only the real owner can claim them.</p>
 </section>
@@ -15,11 +15,9 @@
   <div><b>2. Match</b><span>Text, photo, place and time are scored and combined into a match %.</span></div>
   <div><b>3. Return</b><span>Claim it privately, the finder confirms, contacts are shared, and the handover is logged.</span></div>
 </section>
-<p class="muted center">{{ stats.lost }} lost · {{ stats.found }} found · {{ stats.returned }} returned so far</p>
 {% else %}
 <div class="hello">
-  <h1>Hi {{ user.name or 'there' }} 👋</h1>
-  <span class="muted">{{ stats.returned }} item{{ '' if stats.returned == 1 else 's' }} returned on campus so far</span>
+  <h1>Hi {{ (user.name or 'there').split()[0] }} 👋</h1>
 </div>
 
 <div class="start">

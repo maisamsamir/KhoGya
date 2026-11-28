@@ -1,0 +1,23 @@
+{% extends "admin/base.html" %}{% block title %}Reports{% endblock %}{% block heading %}Reports{% endblock %}
+{% block content %}
+<form class="filters" method="get">
+  <select name="kind"><option value="">Lost &amp; found</option><option value="lost" {{ 'selected' if kind == 'lost' }}>Lost</option><option value="found" {{ 'selected' if kind == 'found' }}>Found</option></select>
+  <select name="status"><option value="">Any status</option>{% for s in ['open', 'resolved', 'withdrawn', 'expired'] %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s|capitalize }}</option>{% endfor %}</select>
+  <input name="q" value="{{ q }}" placeholder="Search title, description or email">
+  <button>Filter</button>
+</form>
+<section class="box">
+<div class="tablewrap"><table>
+<thead><tr><th>#</th><th>Type</th><th>Item</th><th>Place</th><th>Reported by</th><th>Created</th><th>Status</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr class="click" onclick="location='/admin/reports/{{ r.id }}'">
+  <td>{{ r.id }}</td><td><span class="chip k-{{ r.kind }}">{{ r.kind }}</span></td>
+  <td><a href="/admin/reports/{{ r.id }}"><b>{{ r.title }}</b></a><br><small class="muted">{{ r.category }}</small></td>
+  <td>{{ describe_place(r.loc_from, r.loc_to) }}</td><td>{{ r.user.name }}<br><small class="muted">{{ r.user.email }}</small></td>
+  <td class="nowrap">{{ r.created_at|dt }}</td><td><span class="chip st-{{ r.status }}">{{ r.status }}</span></td>
+</tr>
+{% else %}<tr><td colspan="7" class="muted">No reports match.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+{% endblock %}

@@ -2,10 +2,10 @@
 {% block content %}
 <form method="post" action="/login/verify" class="panel narrow">
   <h1>Check your email</h1>
-  <p class="muted">We sent a code to <b>{{ email }}</b>. It may take a minute, and check spam too.</p>
+  <p class="muted">We sent a code to <b>{{ email }}</b>. It can take a minute. Check Spam/Junk too.</p>
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>6-digit code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus autocomplete="one-time-code"></label>
-  <button class="btn">Sign in</button>
-  <p><a href="/login">Use a different email</a></p>
+  <label>6-digit code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus autocomplete="one-time-code" class="code"></label>
+  <button class="btn wide">Continue</button>
+  <p class="split"><a href="/login/code">Use a different email</a></p>
 </form>
 {% endblock %}
