@@ -1,0 +1,11 @@
+<label>Full name<input name="name" value="{{ user.name or '' }}" required maxlength="120" autocomplete="name" placeholder="e.g. Maisam Samir"></label>
+<label>NUST email<input value="{{ user.email }}" disabled></label>
+<div class="grid2">
+  <label>Phone / WhatsApp<input name="phone" value="{{ user.phone or '' }}" required maxlength="40" inputmode="tel" autocomplete="tel" placeholder="0300 1234567"></label>
+  <label>School / department
+    <select name="school" required>
+      <option value="">Choose…</option>
+      {% for s in schools %}<option {{ 'selected' if user.school == s }}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+</div>

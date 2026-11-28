@@ -78,15 +78,27 @@ class LoginRequired(Exception):
     pass
 
 
+class ProfileRequired(Exception):
+    pass
+
+
 @app.exception_handler(LoginRequired)
 async def _login_redirect(request: Request, exc):
     return RedirectResponse(f"/login?next={request.url.path}", status_code=303)
+
+
+@app.exception_handler(ProfileRequired)
+async def _profile_redirect(request: Request, exc):
+    request.session["next"] = request.url.path
+    return RedirectResponse("/welcome", status_code=303)
 
 
 def user_required(request: Request, db=Depends(get_db)) -> User:
     u = auth.current_user(request, db)
     if not u:
         raise LoginRequired()
+    if not u.profile_complete:
+        raise ProfileRequired()
     return u
 
 
@@ -154,7 +166,9 @@ def _my_reports(db, user):
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db=Depends(get_db)):
     user = auth.current_user(request, db)
-    ctx = {"stats": matching.stats(db)}
+    if user and not user.profile_complete:
+        return back("/welcome")
+    ctx = {}
     if user:
         groups = _my_reports(db, user)
         ctx.update(groups=groups, tabs=TABS, todo=matching.waiting_on_you(db, user),
@@ -170,24 +184,61 @@ def my_reports(request: Request, tab: str = "lost", user=Depends(user_required),
 
 
 # ------------------------------------------------------------------ sign in
+def _safe_next(n) -> str:
+    n = str(n or "/")
+    return n if n.startswith("/") and not n.startswith("//") else "/"
+
+
+def _start_session(request: Request, user: User, nxt: str):
+    request.session.pop("pending_email", None)
+    request.session["uid"] = user.id
+    if not user.profile_complete:
+        request.session["next"] = nxt
+        return back("/welcome")
+    return back(nxt)
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/", db=Depends(get_db)):
-    return render(request, "login.html", db, next=next if next.startswith("/") else "/",
-                  domains=config.ALLOWED_EMAIL_DOMAINS)
+    return render(request, "login.html", db, next=_safe_next(next))
 
 
 @app.post("/login", dependencies=[Depends(check_csrf)])
-def login_start(request: Request, email: str = Form(...), next: str = Form("/"), db=Depends(get_db)):
+def login_password(request: Request, email: str = Form(...), password: str = Form(""), next: str = Form("/"),
+                   db=Depends(get_db)):
+    user, err = auth.password_login(db, email, password)
+    if err:
+        flash(request, err, "err")
+        return back(f"/login?next={_safe_next(next)}")
+    return _start_session(request, user, _safe_next(next))
+
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_page(request: Request, next: str = "/", db=Depends(get_db)):
+    return render(request, "code_start.html", db, mode="signup", next=_safe_next(next),
+                  domains=config.ALLOWED_EMAIL_DOMAINS)
+
+
+@app.get("/login/code", response_class=HTMLResponse)
+def code_page(request: Request, next: str = "/", db=Depends(get_db)):
+    return render(request, "code_start.html", db, mode="code", next=_safe_next(next),
+                  domains=config.ALLOWED_EMAIL_DOMAINS)
+
+
+@app.post("/login/code", dependencies=[Depends(check_csrf)])
+def code_start(request: Request, email: str = Form(...), next: str = Form("/"), mode: str = Form("code"),
+               db=Depends(get_db)):
     email = email.strip().lower()
+    src = "/signup" if mode == "signup" else "/login/code"
     if not auth.email_allowed(email):
         flash(request, "Please use your NUST email address (" + ", ".join("@" + d for d in config.ALLOWED_EMAIL_DOMAINS) + ").", "err")
-        return back("/login")
+        return back(src)
     code = auth.start_login(db, email)
     if code is None:
         flash(request, "Too many codes requested. Wait 15 minutes and try again.", "err")
-        return back("/login")
+        return back(src)
     request.session["pending_email"] = email
-    request.session["next"] = next if next.startswith("/") else "/"
+    request.session["next"] = _safe_next(next)
     if config.SHOW_DEV_CODE:
         flash(request, f"Dev mode: your code is {code}", "info")
     return back("/login/verify")
@@ -207,31 +258,77 @@ def verify(request: Request, code: str = Form(...), db=Depends(get_db)):
     if not user:
         flash(request, "That code is wrong or expired.", "err")
         return back("/login/verify")
-    nxt = request.session.pop("next", "/")
-    request.session.pop("pending_email", None)
-    request.session["uid"] = user.id
-    if not user.phone:
-        flash(request, "Signed in. Add a phone number or WhatsApp on your profile so a match can reach you.", "info")
-    return back(nxt)
+    return _start_session(request, user, _safe_next(request.session.pop("next", "/")))
+
+
+@app.get("/welcome", response_class=HTMLResponse)
+def welcome(request: Request, db=Depends(get_db)):
+    user = auth.current_user(request, db)
+    if not user:
+        return back("/login")
+    return render(request, "welcome.html", db, schools=config.SCHOOLS, min_pw=auth.MIN_PASSWORD)
+
+
+def _save_profile(request, db, user, name, phone, school, password, password2, require_password):
+    """Validates and saves profile fields. Returns an error message or None."""
+    name = " ".join(name.split())[:120]
+    if len(name) < 2:
+        return "Enter your full name."
+    tidy = auth.clean_phone(phone)
+    if not tidy:
+        return "Enter a valid phone number, like 0300 1234567."
+    if school not in config.SCHOOLS:
+        return "Choose your school or department."
+    if password or require_password:
+        err = auth.password_problem(password, password2)
+        if err:
+            return err
+        user.password_hash = auth.hash_password(password)
+    user.name, user.phone, user.school = name, tidy, school
+    db.commit()
+    return None
+
+
+@app.post("/welcome", dependencies=[Depends(check_csrf)])
+def welcome_save(request: Request, name: str = Form(""), phone: str = Form(""), school: str = Form(""),
+                 password: str = Form(""), password2: str = Form(""), db=Depends(get_db)):
+    user = auth.current_user(request, db)
+    if not user:
+        return back("/login")
+    err = _save_profile(request, db, user, name, phone, school, password, password2,
+                        require_password=not user.password_hash)
+    if err:
+        flash(request, err, "err")
+        return back("/welcome")
+    flash(request, "You're all set. Next time, sign in with your email and password.")
+    return back(_safe_next(request.session.pop("next", "/")))
+
+
+@app.get("/logout", response_class=HTMLResponse)
+def logout_confirm(request: Request, db=Depends(get_db)):
+    if not auth.current_user(request, db):
+        return back("/")
+    return render(request, "logout.html", db)
 
 
 @app.post("/logout", dependencies=[Depends(check_csrf)])
 def logout(request: Request):
     request.session.clear()
+    request.session.setdefault("flash", []).append(["ok", "You've signed out."])
     return back("/")
 
 
 @app.get("/profile", response_class=HTMLResponse)
 def profile(request: Request, user=Depends(user_required), db=Depends(get_db)):
-    return render(request, "profile.html", db)
+    return render(request, "profile.html", db, schools=config.SCHOOLS, min_pw=auth.MIN_PASSWORD)
 
 
 @app.post("/profile", dependencies=[Depends(check_csrf)])
-def profile_save(request: Request, name: str = Form(""), phone: str = Form(""), user=Depends(user_required), db=Depends(get_db)):
+def profile_save(request: Request, name: str = Form(""), phone: str = Form(""), school: str = Form(""),
+                 password: str = Form(""), password2: str = Form(""), user=Depends(user_required), db=Depends(get_db)):
     user = db.get(User, user.id)
-    user.name, user.phone = name.strip()[:120], phone.strip()[:40]
-    db.commit()
-    flash(request, "Profile saved.")
+    err = _save_profile(request, db, user, name, phone, school, password, password2, require_password=False)
+    flash(request, err or ("Profile and password saved." if password else "Profile saved."), "err" if err else "ok")
     return back("/profile")
 
 
@@ -621,18 +718,27 @@ def how(request: Request, db=Depends(get_db)):
     return render(request, "how.html", db, threshold=config.MATCH_THRESHOLD)
 
 
-@app.get("/admin", response_class=HTMLResponse)
-def admin(request: Request, user=Depends(user_required), db=Depends(get_db)):
-    if not auth.is_admin(user):
+# ------------------------------------------------------------------ admin console (separate layout)
+def admin_required(request: Request, db=Depends(get_db)) -> User:
+    u = user_required(request, db)
+    if not auth.is_admin(u):
         raise HTTPException(404)
-    logs = db.scalars(select(LogEntry).order_by(LogEntry.id.desc()).limit(200)).all()
+    return u
+
+
+def render_admin(request, name, db, section, **ctx):
+    ctx.update(section=section)
+    return render(request, name, db, **ctx)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin(request: Request, user=Depends(admin_required), db=Depends(get_db)):
     reports = db.scalars(select(Report)).all()
     ms = db.scalars(select(Match)).all()
     by_status = {}
     for m in ms:
         by_status[m.status] = by_status.get(m.status, 0) + 1
 
-    # reports per day, last 14 days
     today = now().date()
     days = [today - timedelta(days=i) for i in range(13, -1, -1)]
     per_day = [{"day": d, "lost": 0, "found": 0} for d in days]
@@ -643,7 +749,6 @@ def admin(request: Request, user=Depends(user_required), db=Depends(get_db)):
             per_day[i][r.kind] += 1
     peak = max([1] + [d["lost"] + d["found"] for d in per_day])
 
-    # time from lost report to handover
     done = [m for m in ms if m.status == "handed_over"]
     hours = []
     for m in done:
@@ -652,13 +757,66 @@ def admin(request: Request, user=Depends(user_required), db=Depends(get_db)):
             hours.append((end - m.lost.created_at).total_seconds() / 3600)
     avg_h = sum(hours) / len(hours) if hours else None
     lost_total = sum(r.kind == "lost" for r in reports)
+    recent = db.scalars(select(LogEntry).order_by(LogEntry.id.desc()).limit(8)).all()
 
-    return render(request, "admin.html", db, logs=logs, by_status=by_status, stats=matching.stats(db),
-                  users=db.scalar(select(func.count(User.id))), per_day=per_day, peak=peak,
-                  returned=len(done), avg_h=avg_h, lost_total=lost_total,
-                  open_lost=sum(r.kind == "lost" and r.status == "open" for r in reports),
-                  open_found=sum(r.kind == "found" and r.status == "open" for r in reports),
-                  evaluation=_load_eval())
+    return render_admin(request, "admin/dashboard.html", db, "dashboard",
+                        stats=matching.stats(db), users=db.scalar(select(func.count(User.id))),
+                        per_day=per_day, peak=peak, returned=len(done), avg_h=avg_h, lost_total=lost_total,
+                        matches_total=len(ms), by_status=by_status, recent=recent,
+                        open_lost=sum(r.kind == "lost" and r.status == "open" for r in reports),
+                        open_found=sum(r.kind == "found" and r.status == "open" for r in reports),
+                        evaluation=_load_eval())
+
+
+@app.get("/admin/reports", response_class=HTMLResponse)
+def admin_reports(request: Request, kind: str = "", status: str = "", q: str = "",
+                  user=Depends(admin_required), db=Depends(get_db)):
+    query = select(Report).order_by(Report.id.desc())
+    if kind in ("lost", "found"):
+        query = query.where(Report.kind == kind)
+    if status in ("open", "resolved", "withdrawn", "expired"):
+        query = query.where(Report.status == status)
+    rows = db.scalars(query.limit(500)).all()
+    if q.strip():
+        t = q.strip().lower()
+        rows = [r for r in rows if t in r.title.lower() or t in r.description.lower() or t in r.user.email]
+    return render_admin(request, "admin/reports.html", db, "reports", rows=rows, kind=kind, status=status, q=q)
+
+
+@app.get("/admin/reports/{rid}", response_class=HTMLResponse)
+def admin_report(rid: int, request: Request, user=Depends(admin_required), db=Depends(get_db)):
+    r = db.get(Report, rid)
+    if not r:
+        raise HTTPException(404)
+    col = Match.lost_id if r.kind == "lost" else Match.found_id
+    ms = db.scalars(select(Match).where(col == r.id).order_by(Match.score.desc())).all()
+    logs = db.scalars(select(LogEntry).where(LogEntry.match_id.in_([m.id for m in ms] or [-1]))
+                      .order_by(LogEntry.id)).all()
+    return render_admin(request, "admin/report.html", db, "reports", r=r, matches=ms, logs=logs)
+
+
+@app.get("/admin/users", response_class=HTMLResponse)
+def admin_users(request: Request, user=Depends(admin_required), db=Depends(get_db)):
+    users = db.scalars(select(User).order_by(User.id.desc())).all()
+    counts = {}
+    for uid, kind in db.execute(select(Report.user_id, Report.kind)).all():
+        c = counts.setdefault(uid, {"lost": 0, "found": 0})
+        c[kind] += 1
+    return render_admin(request, "admin/users.html", db, "users", users=users, counts=counts)
+
+
+@app.get("/admin/log", response_class=HTMLResponse)
+def admin_log(request: Request, user=Depends(admin_required), db=Depends(get_db)):
+    logs = db.scalars(select(LogEntry).order_by(LogEntry.id.desc()).limit(300)).all()
+    return render_admin(request, "admin/log.html", db, "log", logs=logs)
+
+
+@app.get("/admin/photo/{pid}")
+def admin_photo(pid: int, request: Request, user=Depends(admin_required), db=Depends(get_db)):
+    p = db.get(Photo, pid)
+    if not p:
+        raise HTTPException(404)
+    return Response(storage.load(p.storage_key), media_type=p.content_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 def _load_eval():

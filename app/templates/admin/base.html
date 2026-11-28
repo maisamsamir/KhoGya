@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Dashboard{% endblock %} · Khogya Admin</title>
+<link rel="stylesheet" href="/static/admin.css?v=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+</head>
+<body class="admin">
+<aside class="side">
+  <a class="brand" href="/admin">Kho<span>Gya</span><em>Admin</em></a>
+  <nav>
+    <a href="/admin" class="{{ 'on' if section == 'dashboard' }}"><i>📊</i>Dashboard</a>
+    <a href="/admin/reports" class="{{ 'on' if section == 'reports' }}"><i>📋</i>Reports</a>
+    <a href="/admin/users" class="{{ 'on' if section == 'users' }}"><i>👥</i>Users</a>
+    <a href="/admin/log" class="{{ 'on' if section == 'log' }}"><i>🧾</i>Match &amp; handover log</a>
+  </nav>
+  <div class="side-foot">
+    <small>{{ user.email }}</small>
+    <a href="/">← Student site</a>
+    <a href="/logout">Sign out</a>
+  </div>
+</aside>
+<div class="content">
+  <header class="bar"><h1>{% block heading %}Dashboard{% endblock %}</h1>{% block bar %}{% endblock %}</header>
+  <main>
+    {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

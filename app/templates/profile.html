@@ -1,11 +1,18 @@
 {% extends "base.html" %}{% block title %}Profile{% endblock %}
 {% block content %}
-<form method="post" action="/profile" class="panel narrow">
+<form method="post" action="/profile" class="panel narrow wide-form">
   <h1>Your profile</h1>
-  <p class="muted">{{ user.email }}. Your name and phone are only shared with the other person after a match is confirmed by both of you.</p>
+  <p class="muted">Only shared with the other person after a match is confirmed by both of you.</p>
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>Name<input name="name" value="{{ user.name }}" maxlength="120"></label>
-  <label>Phone / WhatsApp (optional)<input name="phone" value="{{ user.phone }}" maxlength="40" placeholder="03xx xxxxxxx"></label>
+  {% include "_profile_fields.html" %}
+  <fieldset>
+    <legend>Change password</legend>
+    <p class="muted small" style="margin:0">Leave empty to keep your current password.</p>
+    <div class="grid2">
+      <label>New password<input type="password" name="password" minlength="{{ min_pw }}" autocomplete="new-password"></label>
+      <label>Repeat new password<input type="password" name="password2" minlength="{{ min_pw }}" autocomplete="new-password"></label>
+    </div>
+  </fieldset>
   <button class="btn">Save</button>
 </form>
 {% endblock %}

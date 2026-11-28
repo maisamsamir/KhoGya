@@ -90,6 +90,11 @@ MAX_LOST_REPORTS_PER_DAY = int(os.getenv("MAX_LOST_REPORTS_PER_DAY", "5"))
 
 ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
 
+SCHOOLS = [
+    "SEECS", "SMME", "SCME", "SCEE / NICE", "SINES", "SNS", "S3H", "NBS", "SADA", "ASAB", "NSHS",
+    "IESE", "CIPS", "NLS", "IAEC", "RIMMS", "NCAI", "Staff / Faculty", "Other",
+]
+
 CATEGORIES = [
     "Phone", "Wallet / Purse", "ID / Cards", "Keys", "Bag / Backpack", "Laptop / Tablet",
     "Earbuds / Headphones", "Charger / Cable", "Water bottle", "Glasses", "Watch / Jewellery",

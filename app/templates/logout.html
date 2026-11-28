@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Sign out{% endblock %}
+{% block content %}
+<form method="post" action="/logout" class="panel narrow center">
+  <h1>Sign out?</h1>
+  <p class="muted">You'll need your email and password to sign in again. Your reports and matches stay saved.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="actions" style="justify-content:center">
+    <a class="btn ghost" href="javascript:history.back()">Stay signed in</a>
+    <button class="btn danger-btn">Yes, sign out</button>
+  </div>
+</form>
+{% endblock %}
