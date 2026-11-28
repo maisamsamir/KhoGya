@@ -39,6 +39,7 @@
   {% if shown %}
   <div class="matches">
     {% for m in shown %}
+    <div class="match-wrap">
     <a class="card match" href="/matches/{{ m.id }}">
       {% if m.found.photos %}<img src="/photo/{{ m.found.photos[0].id }}" alt="">{% endif %}
       <div>
@@ -49,6 +50,13 @@
         {% if m.status != 'suggested' %}<span class="pill good">{{ m.status|replace('_', ' ') }}</span>{% endif %}
       </div>
     </a>
+    {% if m.status == 'suggested' and r.status == 'open' %}
+    <form method="post" action="/matches/{{ m.id }}/reject" class="not-mine">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn small ghost" title="Remove it and show the next closest match">Not mine</button>
+    </form>
+    {% endif %}
+    </div>
     {% endfor %}
   </div>
   {% elif r.status == 'open' %}

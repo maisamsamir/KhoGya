@@ -77,7 +77,11 @@ def _upsert_match(db, lost: Report, cand: dict) -> tuple[Match, bool]:
 
 def refresh_lost(db, lost: Report) -> list:
     """Recompute the top-3 for a lost report and store them. Returns the stored matches."""
-    ranked = [c for c in rank_for_lost(db, lost)[: config.TOP_K] if c["score"] >= config.MATCH_THRESHOLD]
+    # Items this owner already ruled out ("Not mine"), the finder declined, or that are already
+    # being claimed/handed over don't take one of the 3 suggestion slots; the next best fills in.
+    taken = set(db.scalars(select(Match.found_id).where(Match.lost_id == lost.id, Match.status != "suggested")).all())
+    ranked = [c for c in rank_for_lost(db, lost)
+              if c["found"].id not in taken and c["score"] >= config.MATCH_THRESHOLD][: config.TOP_K]
     keep = []
     for c in ranked:
         m, _ = _upsert_match(db, lost, c)

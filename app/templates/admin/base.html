@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Dashboard{% endblock %} · Khogya Admin</title>
-<link rel="stylesheet" href="/static/admin.css?v=6">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="/static/admin.css?v=7">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body class="admin">
 <aside class="side">
-  <a class="brand" href="/admin">Kho<span>Gya</span><em>Admin</em></a>
+  <a class="brand" href="/admin" aria-label="KhoGya admin"><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.2" fill="none" stroke="var(--ic-ring)" stroke-width="2.8"/><path d="m14.8 14.8 5.6 5.6" stroke="var(--ic-handle)" stroke-width="3.2" stroke-linecap="round"/></svg><b>Kho<span>Gya</span></b><em>Admin</em></a>
   <nav>
     <a href="/admin" class="{{ 'on' if section == 'dashboard' }}"><i>📊</i>Dashboard</a>
     <a href="/admin/reports" class="{{ 'on' if section == 'reports' }}"><i>📋</i>Reports</a>
