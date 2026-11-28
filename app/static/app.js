@@ -67,6 +67,81 @@
     [...inp.files].forEach(f => { const i = new Image(); i.src = URL.createObjectURL(f); box.appendChild(i); });
   }));
 
+  // Form checks: point at the exact field that needs fixing instead of reloading the page
+  const MSG = {
+    category: "Pick a category.", title: "Give the item a short name, like \"black Casio calculator\".",
+    loc_from: "Say where you found it.", time_from: "Enter when it started.", time_to: "Enter when it ended.",
+    photos: "Add at least one photo of the item.", first_name: "Enter your first name.", surname: "Enter your surname.",
+    phone: "Enter a valid phone number, like 0300 1234567.", school: "Choose your school.",
+    program: "Enter your degree programme / department, like BSCS or BEE.",
+    batch: "Choose your batch (the year you joined NUST).",
+    cms_id: "Enter your CMS ID: the 5–7 digit number on your NUST student card.",
+    email: "Enter your NUST email address.", code: "Enter the 6-digit code from the email.",
+  };
+  const anchorOf = el => el.closest(".pw-wrap") || el;
+  const clearErr = el => {
+    el.classList.remove("invalid");
+    const m = anchorOf(el).nextElementSibling; if (m && m.classList.contains("field-msg")) m.remove();
+  };
+  const showErr = (el, msg) => {
+    clearErr(el); el.classList.add("invalid");
+    const d = document.createElement("div"); d.className = "field-msg"; d.textContent = msg;
+    anchorOf(el).insertAdjacentElement("afterend", d);
+  };
+  const problem = (el, form) => {
+    const v = el.value, name = el.name;
+    if (el.type === "file") {
+      const files = [...el.files], existing = +(el.dataset.existing || 0);
+      const removed = form.querySelectorAll("input[name=remove_photo]:checked").length;
+      if (files.length > 3 || existing - removed + files.length > 3) return "Up to 3 photos in total.";
+      const big = files.find(f => f.size > 8 * 1024 * 1024); if (big) return big.name + " is larger than 8 MB.";
+      if (el.required && !files.length) return MSG.photos;
+      if (existing && form.querySelector("[name=kept_at]") && existing - removed + files.length === 0)
+        return "A found report needs at least one photo.";
+      return "";
+    }
+    if (el.validity.valueMissing) return MSG[name] || (el.tagName === "SELECT" ? "Please choose one." : "Please fill this in.");
+    if (!el.checkValidity()) return MSG[name] || el.validationMessage;
+    if (name === "first_name" || name === "surname") { if (v.trim().length < 1) return MSG[name]; }
+    if (name === "phone" && v) { const n = v.replace(/\D/g, "").length; if (n < 10 || n > 15) return MSG.phone; }
+    if (name === "password" && (el.required || v)) {
+      const min = +(el.getAttribute("minlength") || 8);
+      if (v.length < min) return "Use at least " + min + " characters for your password.";
+    }
+    if (name === "password2") {
+      const p1 = form.querySelector("input[name=password]");
+      if (p1 && (p1.value || v) && p1.value !== v) return "The two passwords don't match.";
+    }
+    if (name === "time_from" && v) {
+      const to = form.querySelector("[name=time_to]").value, t1 = new Date(v), t2 = to ? new Date(to) : null;
+      if (t1 - new Date() > 10 * 60000) return "The time can't be in the future.";
+      if (t2 && Math.abs(t2 - t1) > 14 * 86400000) return "Keep the time window under 14 days.";
+    }
+    return "";
+  };
+  document.querySelectorAll("form[method=post]").forEach(form => {
+    form.noValidate = true;
+    const fields = () => [...form.elements].filter(el => el.name && !el.disabled && el.type !== "hidden"
+      && el.type !== "radio" && el.type !== "checkbox" && !el.closest("[hidden]") && el.tagName !== "BUTTON");
+    form.addEventListener("submit", e => {
+      let first = null;
+      fields().forEach(el => { const m = problem(el, form); if (m) { showErr(el, m); first = first || el; } else clearErr(el); });
+      if (first) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        first.scrollIntoView({ behavior: "smooth", block: "center" }); first.focus({ preventScroll: true });
+      }
+    });
+    form.addEventListener("input", e => { if (e.target.classList.contains("invalid")) clearErr(e.target); });
+    form.addEventListener("change", e => { if (e.target.classList.contains("invalid")) clearErr(e.target); });
+    // The server sent the form back: mark the field it complained about
+    const f = form.dataset.errField, msg = form.dataset.errMsg;
+    if (msg) {
+      const el = f && form.querySelector(`[name="${f}"]`);
+      if (el && !el.closest("[hidden]")) { showErr(el, msg); setTimeout(() => { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }, 50); }
+      else { const d = document.createElement("div"); d.className = "flash err"; d.textContent = msg; form.prepend(d); }
+    }
+  });
+
   // Busy state on submit (matching can take a few seconds)
   document.querySelectorAll("form").forEach(f => f.addEventListener("submit", () => {
     const b = f.querySelector("button[data-busy]"); if (b) { setTimeout(() => { b.disabled = true; b.textContent = b.dataset.busy; }, 0); }

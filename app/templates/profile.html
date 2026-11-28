@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Profile{% endblock %}
 {% block content %}
-<form method="post" action="/profile" class="panel narrow wide-form">
+<form method="post" action="/profile" class="panel narrow wide-form" data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
   <h1>Your profile</h1>
   <p class="muted">Only shared with the other person after a match is confirmed by both of you.</p>
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -9,8 +9,8 @@
     <legend>Change password</legend>
     <p class="muted small" style="margin:0">Leave empty to keep your current password.</p>
     <div class="grid2">
-      <label>New password<input type="password" name="password" minlength="{{ min_pw }}" autocomplete="new-password"></label>
-      <label>Repeat new password<input type="password" name="password2" minlength="{{ min_pw }}" autocomplete="new-password"></label>
+      <label>New password<input type="password" name="password" value="{{ v.password }}" minlength="{{ min_pw }}" autocomplete="new-password"></label>
+      <label>Repeat new password<input type="password" name="password2" value="{{ v.password2 }}" minlength="{{ min_pw }}" autocomplete="new-password"></label>
     </div>
   </fieldset>
   <button class="btn">Save</button>

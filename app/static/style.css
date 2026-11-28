@@ -164,3 +164,4 @@ input:disabled{color:var(--muted);background:var(--bg)}
 .note{white-space:pre-wrap;background:var(--brand-soft);border-radius:8px;padding:6px 10px}
 
 .pw-wrap{position:relative;display:block}.pw-wrap input{padding-right:44px}.pw-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;color:var(--muted);cursor:pointer;display:flex;box-shadow:none}.pw-toggle:hover{color:var(--brand)}
+.invalid,.invalid:focus{border-color:#c2410c!important;background:#fff8f5;outline-color:#fed7c3}.field-msg{color:#b42318;font-size:13px;font-weight:500;margin:5px 0 2px}

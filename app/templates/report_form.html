@@ -7,14 +7,14 @@
   {% for zid, zname in zs.items() %}
   <optgroup label="{{ zname }}">
     {% for l in all_locations() if l.zone_id == zid %}
-    <option value="{{ l.id }}" {{ 'selected' if selected == l.id }}>{{ l.short }}{% if l.short != l.name %} · {{ l.name }}{% endif %}</option>
+    <option value="{{ l.id }}" {{ 'selected' if selected|string == l.id|string }}>{{ l.short }}{% if l.short != l.name %} · {{ l.name }}{% endif %}</option>
     {% endfor %}
   </optgroup>
   {% endfor %}
 </select>
 {% endmacro %}
 {% block content %}
-<form method="post" action="{{ '/reports/%d/edit'|format(r.id) if editing else '/report/' ~ kind }}" enctype="multipart/form-data" class="panel" id="reportForm">
+<form method="post" action="{{ '/reports/%d/edit'|format(r.id) if editing else '/report/' ~ kind }}" enctype="multipart/form-data" class="panel" id="reportForm" data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
   {% if editing %}<p><a href="/reports/{{ r.id }}">← Back to the report</a></p>{% endif %}
   <h1>{{ ('Edit lost report' if kind == 'lost' else 'Edit found report') if editing else ('What did you lose?' if kind == 'lost' else 'What did you find?') }}</h1>
   {% if kind == 'found' %}<p class="muted">Your report is private. It is never listed publicly. Only people whose lost report matches it will see the photo, and you decide who gets it back.</p>{% endif %}
@@ -23,29 +23,29 @@
     <label>Category
       <select name="category" required>
         <option value="">Choose…</option>
-        {% for c in categories %}<option {{ 'selected' if editing and r.category == c }}>{{ c }}</option>{% endfor %}
+        {% for c in categories %}<option {{ 'selected' if v.category == c }}>{{ c }}</option>{% endfor %}
       </select>
     </label>
-    <label>Short name<input name="title" required maxlength="120" value="{{ r.title if editing else '' }}" placeholder="e.g. black Casio fx-991 calculator"></label>
+    <label>Short name<input name="title" required maxlength="120" value="{{ v.title }}" placeholder="e.g. black Casio fx-991 calculator"></label>
   </div>
   <label>Description
-    <textarea name="description" rows="3" maxlength="1500" placeholder="{{ 'Colour, brand, stickers, case, what was inside… (keep one secret detail to prove it is yours)' if kind == 'lost' else 'Colour, brand, condition. Leave out anything that would let someone fake a claim, like what is inside.' }}">{{ r.description if editing else '' }}</textarea>
+    <textarea name="description" rows="3" maxlength="1500" placeholder="{{ 'Colour, brand, stickers, case, what was inside… (keep one secret detail to prove it is yours)' if kind == 'lost' else 'Colour, brand, condition. Leave out anything that would let someone fake a claim, like what is inside.' }}">{{ v.description }}</textarea>
   </label>
 
   <fieldset>
     <legend>{{ 'Where did you lose it?' if kind == 'lost' else 'Where did you find it?' }}</legend>
     {% if kind == 'lost' %}
     <div class="seg" role="radiogroup">
-      <label><input type="radio" name="_mode" value="one" {{ '' if editing and r.loc_to else 'checked' }}> One place</label>
-      <label><input type="radio" name="_mode" value="route" {{ 'checked' if editing and r.loc_to }}> Somewhere on a route</label>
+      <label><input type="radio" name="_mode" value="one" {{ 'checked' if v._mode == 'one' }}> One place</label>
+      <label><input type="radio" name="_mode" value="route" {{ 'checked' if v._mode == 'route' }}> Somewhere on a route</label>
     </div>
     {% endif %}
     <input type="search" class="place-filter" placeholder="Type to filter places (e.g. C3, SEECS, library)">
     <div class="grid2">
-      <label><span class="lbl-from">{{ 'Place' if kind == 'lost' else 'Place' }}</span>{{ place_select('loc_from', kind == 'found', r.loc_from if editing else None) }}</label>
-      {% if kind == 'lost' %}<label class="route-to" {{ '' if editing and r.loc_to else 'hidden' }}>To{{ place_select('loc_to', False, r.loc_to if editing else None) }}</label>{% endif %}
+      <label><span class="lbl-from">{{ 'Place' if kind == 'lost' else 'Place' }}</span>{{ place_select('loc_from', kind == 'found', v.loc_from) }}</label>
+      {% if kind == 'lost' %}<label class="route-to" {{ '' if v._mode == 'route' else 'hidden' }}>To{{ place_select('loc_to', False, v.loc_to) }}</label>{% endif %}
     </div>
-    <label>Exact spot (optional)<input name="place_note" maxlength="200" value="{{ r.place_note if editing else '' }}" placeholder="e.g. 2nd floor lab 3, bench near the cafe"></label>
+    <label>Exact spot (optional)<input name="place_note" maxlength="200" value="{{ v.place_note }}" placeholder="e.g. 2nd floor lab 3, bench near the cafe"></label>
   </fieldset>
 
   <fieldset>
@@ -58,13 +58,13 @@
       <button type="button" data-h="72">Last 3 days</button>
     </div>
     <div class="grid2">
-      <label>From<input type="datetime-local" name="time_from" required value="{{ r.time_from.isoformat(timespec='minutes') if editing else '' }}"></label>
-      <label>To<input type="datetime-local" name="time_to" required value="{{ r.time_to.isoformat(timespec='minutes') if editing else '' }}"></label>
+      <label>From<input type="datetime-local" name="time_from" required value="{{ v.time_from }}"></label>
+      <label>To<input type="datetime-local" name="time_to" required value="{{ v.time_to }}"></label>
     </div>
   </fieldset>
 
   {% if kind == 'found' %}
-  <label>Where is the item now?<input name="kept_at" maxlength="200" value="{{ r.kept_at if editing else '' }}" placeholder="e.g. with me / SEECS reception"></label>
+  <label>Where is the item now?<input name="kept_at" maxlength="200" value="{{ v.kept_at }}" placeholder="e.g. with me / SEECS reception"></label>
   {% endif %}
 
   {% if editing and r.photos %}
@@ -72,7 +72,7 @@
   <div class="thumbs">{% for p in r.photos %}<label><img src="/photo/{{ p.id }}" alt=""><input type="checkbox" name="remove_photo" value="{{ p.id }}"> remove</label>{% endfor %}</div>
   {% endif %}
   <label>{{ 'Add photos' if editing else 'Photos' }} {{ '(optional, up to 3)' if kind == 'lost' else ('(up to 3 in total)' if editing else '(at least 1, up to 3)') }}
-    <input type="file" name="photos" accept="image/*" multiple {% if kind == 'found' and not editing %}required{% endif %}>
+    <input type="file" name="photos" accept="image/*" multiple data-existing="{{ r.photos|length if editing else 0 }}" {% if kind == 'found' and not editing %}required{% endif %}>
   </label>
   <div class="previews"></div>
 
