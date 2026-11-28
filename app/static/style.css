@@ -102,7 +102,6 @@ a.card:hover{border-color:var(--sage);transform:translateY(-1px)}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 @media(max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}}
 .tile{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;text-decoration:none;color:var(--ink);box-shadow:var(--shadow)}
-.tile:hover{border-color:var(--sage)}
 .tile b{display:block;font-size:28px;line-height:1.1}.tile span{color:var(--muted);font-size:14px}
 .row-between{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .hero{text-align:center;padding:40px 0 12px}.hero h1{font-size:38px}.hero p{max-width:560px;margin:8px auto;color:var(--muted)}
@@ -171,3 +170,5 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1 0 auto;widt
 .place-hint{font-size:13px;color:#8a4b0f;background:#fff7e6;border:1px solid #f5d9a8;border-radius:8px;padding:6px 10px;margin:6px 0 2px}
 .match-wrap{position:relative}.not-mine{position:absolute;right:14px;bottom:14px;margin:0}.not-mine .btn{background:#fff}@media(max-width:480px){.not-mine{position:static;margin-top:6px;text-align:right}}
 .previews{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.previews figure{position:relative;margin:0}.previews img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}.previews .rm{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:0;background:#273338;color:#fff;font-size:17px;line-height:1;cursor:pointer;padding:0;box-shadow:0 1px 3px #0003}.photo-note{font-size:13px;color:var(--muted);margin:-2px 0 10px}
+input::-ms-reveal,input::-ms-clear{display:none}/* Edge's own eye button; ours is the only toggle */
+.tile{cursor:default}

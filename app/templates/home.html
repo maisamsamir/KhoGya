@@ -17,7 +17,7 @@
 </section>
 {% else %}
 <div class="hello">
-  <h1>Hi {{ user.name or 'there' }}</h1>
+  <h1>Hey, {{ user.name or 'there' }}!</h1>
 </div>
 
 <div class="start">
@@ -35,11 +35,11 @@
 <h2>Your reports</h2>
 <div class="tiles">
   {% for key in ['lost', 'found', 'retrieved', 'handed'] %}
-  <a class="tile" href="/my?tab={{ key }}"><b>{{ groups[key]|length }}</b><span>{{ tabs[key][0] }}{{ ' · active' if key in ['lost', 'found'] }}</span></a>
+  <div class="tile"><b>{{ groups[key]|length }}</b><span>{{ tabs[key][0] }}{{ ' · active' if key in ['lost', 'found'] }}</span></div>
   {% endfor %}
 </div>
 
-<div class="row-between"><h2>Active</h2><a href="/my">See all reports →</a></div>
+<h2>Active</h2>
 {% if active %}
 <div class="cards">{% for it in active %}{% include "_report_row.html" %}{% endfor %}</div>
 {% else %}
