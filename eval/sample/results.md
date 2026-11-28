@@ -1,4 +1,4 @@
-# Khogya evaluation (2026-11-28 11:59)
+# Khogya evaluation (2026-11-28 16:38)
 
 - Data: `eval/sample`: 22 lost reports, 25 found reports, AI mode `light`
 - Filters keep 19 of 19 true pairs (100%) and cut candidates from 550 to 36 pairs
@@ -11,6 +11,14 @@
 | Khogya: filters + weighted score | 74% | 100% | 0.87 | n/a |
 | Khogya: filters + Random Forest | 100% | 100% | 1.00 | n/a |
 | Khogya as shown to users (RF, >= 35%) | 100% | 100% | 1.00 | 100% of 3 |
+
+Held-out test: model trained on 70% of the lost reports, scored on the other 7 (30%):
+
+| Method | Top-1 | Top-3 | MRR | 'No match' correct |
+|---|---|---|---|---|
+| Keyword search (baseline) | 50% | 100% | 0.75 | n/a |
+| Khogya: filters + Random Forest | 100% | 100% | 1.00 | n/a |
+| Khogya as shown to users (>= 35%) | 100% | 100% | 1.00 | 100% of 1 |
 
 Threshold sweep (RF, as shown to users):
 

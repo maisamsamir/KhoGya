@@ -12,25 +12,24 @@ Include **look-alikes**: e.g. 3 black Casio calculators, several blue bottles, a
 white earbuds cases. Add some found items no one lost (distractors) and a few lost items no one
 found (to test "no confident match").
 
-## 2. Put it in a folder
+## 2. Fill in the template
+Use **`eval/khogya-eval-template.xlsx`** (regenerate with `python -m scripts.make_template`).
+It has an Instructions tab, 60 objects pre-numbered (o01–o60) with a lost row and a found row each,
+dropdowns for kind, category and place (the app's exact lists), date-time cells, and the photo
+file name already filled in for found rows (`o07_found.jpg`). Leave rows you don't need empty.
+
+Then put it in a folder:
 ```
 eval/real/
-  reports.csv
-  photos/        (the image files named in reports.csv)
+  reports.xlsx   (the filled-in template)
+  photos/        (o01_found.jpg, o01_lost.jpg, ...; JPG or PNG)
 ```
-`reports.csv` columns (see `eval/sample/reports.csv`):
-
-| column | example | notes |
-|---|---|---|
-| id | L1 / F1 | any unique id |
-| kind | lost / found | |
-| object_id | o7 | same value on the lost and found report of the same physical object |
-| category | Water bottle | one of the app's categories |
-| title | blue Milton bottle | |
-| description | steel, NUST sticker | |
-| place | `C3` or `C3 to SINES` | names or aliases from the location dataset |
-| time_from / time_to | 2026-11-10T09:00 | |
-| photos | `o7_a.jpg;o7_b.jpg` | optional for lost, needed for found |
+and check it:
+```bash
+python -m scripts.check_data --data eval/real
+```
+It lists any problem row by row (unknown place, missing photo, found before lost, same person wrote
+both rows...). A `reports.csv` with the same columns still works too (see `eval/sample/reports.csv`).
 
 ## 3. Run
 ```bash
@@ -38,8 +37,10 @@ python -m scripts.evaluate --data eval/real
 ```
 It prints and saves `eval/real/results.md` with top-1, top-3, MRR and "no match" correctness for:
 keyword search (baseline), text model only, photo only, Khogya with a weighted score, and Khogya with the
-Random Forest (5-fold cross-validation grouped by lost report, so no item is scored by a model that
-was trained on it). It also sweeps the "no confident match" threshold.
+Random Forest. The Random Forest is scored two ways so results aren't overstated: 5-fold
+cross-validation grouped by lost report, and a 70/30 held-out split (trained on 70% of the lost
+reports, scored on the other 30%). No item is ever scored by a model that was trained on it.
+It also sweeps the "no confident match" threshold.
 
 ## 4. Ship the trained model
 ```bash
