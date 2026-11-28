@@ -33,6 +33,28 @@
    "lost_without_match": 3
   }
  },
+ "holdout": {
+  "Keyword search (baseline)": {
+   "lost_with_match": 6,
+   "top1": 0.5,
+   "top3": 1.0,
+   "mrr": 0.75
+  },
+  "Khogya: filters + Random Forest": {
+   "lost_with_match": 6,
+   "top1": 1.0,
+   "top3": 1.0,
+   "mrr": 1.0
+  },
+  "Khogya as shown to users (>= 35%)": {
+   "lost_with_match": 6,
+   "top1": 1.0,
+   "top3": 1.0,
+   "mrr": 1.0,
+   "no_match_correct": 1.0,
+   "lost_without_match": 1
+  }
+ },
  "sweep": {
   "0.1": {
    "lost_with_match": 19,

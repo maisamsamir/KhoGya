@@ -3,8 +3,9 @@
     python -m scripts.evaluate --data eval/real
     AI_MODE=light python -m scripts.evaluate --data eval/sample     # quick run without models
 
-The Random Forest is evaluated with 5-fold cross-validation grouped by lost
-report, so an item is never scored by a model that saw it during training.
+The Random Forest is evaluated two ways, so results aren't overstated: 5-fold cross-validation
+grouped by lost report, and a separate 70/30 held-out split. An item is never scored by a model
+that saw it during training. Reads <data>/reports.xlsx (the team's template) or reports.csv.
 Writes <data>/results.md and <data>/results.json.
 """
 import argparse
@@ -69,10 +70,31 @@ def cv_scores(pairs, n_lost, folds=5, synthetic=False, seed=0):
     return out
 
 
-def metrics(lost, found, ranked, threshold=None):
-    """ranked: {lost_index: [(score, found_index) ...] or [found_index ...]}"""
-    has_match = [i for i, L in enumerate(lost) if any(F.object_id == L.object_id for F in found)]
-    no_match = [i for i in range(len(lost)) if i not in has_match]
+def holdout_scores(pairs, lost, test_frac=0.3, synthetic=False, seed=0):
+    """Train on 70% of the lost reports, score the other 30%. Returns (scores for test pairs, test lost indexes)."""
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(lost))
+    test_idx = set(int(i) for i in order[: max(1, round(len(lost) * test_frac))])
+    X, y = X_y(pairs)
+    test = np.array([p[0] in test_idx for p in pairs])
+    Xtr, ytr, w = X[~test], y[~test], np.ones((~test).sum())
+    if synthetic:
+        from scripts.synthetic import generate
+        sx, sy = generate()
+        Xtr, ytr, w = np.vstack([Xtr, sx]), np.concatenate([ytr, sy]), np.concatenate([w * 5, np.ones(len(sy))])
+    out = np.zeros(len(pairs))
+    if len(set(ytr)) < 2:
+        out[test] = [fallback_score(p[2]) for p, t in zip(pairs, test) if t]
+    else:
+        out[test] = make_model().fit(Xtr, ytr, sample_weight=w).predict_proba(X[test])[:, 1]
+    return out, test_idx
+
+
+def metrics(lost, found, ranked, threshold=None, only=None):
+    """ranked: {lost_index: [(score, found_index) ...] or [found_index ...]}; only: evaluate just these lost indexes"""
+    idx = [i for i in range(len(lost)) if only is None or i in only]
+    has_match = [i for i in idx if any(F.object_id == lost[i].object_id for F in found)]
+    no_match = [i for i in idx if i not in has_match]
     top1 = top3 = mrr = 0
     for i in has_match:
         lst = ranked.get(i, [])
@@ -117,6 +139,17 @@ def main():
     results["Khogya: filters + Random Forest"] = metrics(lost, found, rank_with(pairs, rf))
     results[f"Khogya as shown to users (RF, >= {MATCH_THRESHOLD:.0%})"] = metrics(lost, found, rank_with(pairs, rf), MATCH_THRESHOLD)
 
+    # 70/30 held-out check: the model never sees the 30% it is scored on
+    ho, test_idx = holdout_scores(pairs, lost, synthetic=a.with_synthetic)
+    test_pairs = [(p, sc) for p, sc in zip(pairs, ho) if p[0] in test_idx]
+    holdout = {
+        "Keyword search (baseline)": metrics(lost, found, keyword_baseline(lost, found), only=test_idx),
+        "Khogya: filters + Random Forest": metrics(lost, found, rank_with([p for p, _ in test_pairs], [sc for _, sc in test_pairs]),
+                                                   only=test_idx),
+        f"Khogya as shown to users (>= {MATCH_THRESHOLD:.0%})": metrics(
+            lost, found, rank_with([p for p, _ in test_pairs], [sc for _, sc in test_pairs]), MATCH_THRESHOLD, only=test_idx),
+    }
+
     # best threshold for "no confident match"
     sweep = {}
     for th in np.arange(0.1, 0.91, 0.05):
@@ -132,13 +165,18 @@ def main():
     for k, m in results.items():
         nm = f"{m['no_match_correct']:.0%} of {m['lost_without_match']}" if "no_match_correct" in m else "n/a"
         lines.append(f"| {k} | {m['top1']:.0%} | {m['top3']:.0%} | {m['mrr']:.2f} | {nm} |")
+    lines += ["", f"Held-out test: model trained on 70% of the lost reports, scored on the other {len(test_idx)} (30%):", "",
+              "| Method | Top-1 | Top-3 | MRR | 'No match' correct |", "|---|---|---|---|---|"]
+    for k, m in holdout.items():
+        nm = f"{m['no_match_correct']:.0%} of {m['lost_without_match']}" if "no_match_correct" in m else "n/a"
+        lines.append(f"| {k} | {m['top1']:.0%} | {m['top3']:.0%} | {m['mrr']:.2f} | {nm} |")
     lines += ["", "Threshold sweep (RF, as shown to users):", "", "| Threshold | Top-3 | 'No match' correct |", "|---|---|---|"]
     for th, m in sweep.items():
         lines.append(f"| {th:.2f} | {m['top3']:.0%} | {m.get('no_match_correct', float('nan')):.0%} |")
     report = "\n".join(lines)
     print(report)
     Path(a.data, "results.md").write_text(report + "\n")
-    Path(a.data, "results.json").write_text(json.dumps({"results": results, "sweep": sweep}, indent=1))
+    Path(a.data, "results.json").write_text(json.dumps({"results": results, "holdout": holdout, "sweep": sweep}, indent=1))
 
 
 if __name__ == "__main__":
