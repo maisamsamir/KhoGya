@@ -46,18 +46,43 @@
     document.querySelectorAll("details.menu[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; });
   });
 
-  // Filter the place lists as you type
-  document.querySelectorAll(".place-filter").forEach(inp => inp.addEventListener("input", () => {
-    const q = inp.value.trim().toLowerCase();
-    inp.closest("fieldset").querySelectorAll("select.place option").forEach(o => {
-      if (!o.value) return;
-      o.hidden = q && !o.textContent.toLowerCase().includes(q);
-    });
-    if (q) inp.closest("fieldset").querySelectorAll("select.place").forEach(s => {
-      if (s.closest("[hidden]")) return;
-      const first = [...s.options].find(o => o.value && !o.hidden);
-      if (first && (!s.value || s.selectedOptions[0].hidden)) s.value = first.value;
-    });
+  // Filter the place lists as you type. Text that matches nothing never changes the choice;
+  // the full list comes back and a hint suggests writing it under "Exact spot".
+  const STOP = new Set(["near", "the", "at", "in", "of", "by", "on", "to", "and", "outside", "inside", "behind", "front"]);
+  document.querySelectorAll(".place-filter").forEach(inp => {
+    const fs = inp.closest("fieldset");
+    const hint = document.createElement("div"); hint.className = "place-hint"; hint.hidden = true;
+    inp.insertAdjacentElement("afterend", hint);
+    const apply = () => {
+      const words = inp.value.toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w));
+      const selects = [...fs.querySelectorAll("select.place")];
+      const test = o => words.every(w => o.textContent.toLowerCase().includes(w));
+      const any = words.length && selects.some(s => [...s.options].some(o => o.value && test(o)));
+      selects.forEach(s => {
+        [...s.options].forEach(o => { if (o.value) o.hidden = !!(any && !test(o) && !o.selected); });
+        s.querySelectorAll("optgroup").forEach(g => { g.hidden = ![...g.children].some(o => !o.hidden); });
+        if (any && !s.value && !s.closest("[hidden]")) {
+          const hits = [...s.options].filter(o => o.value && !o.hidden);
+          if (hits.length === 1) s.value = hits[0].value;   // only pick it when there's exactly one match
+        }
+      });
+      if (words.length && !any) {
+        hint.textContent = `No place matches "${inp.value.trim()}". Pick the closest place from the list, and write the detail under "Exact spot".`;
+        hint.hidden = false;
+      } else hint.hidden = true;
+    };
+    inp.addEventListener("input", apply);
+  });
+
+  // Enter in a box shouldn't send a long form; only the button does (new lines in text areas still work)
+  document.querySelectorAll("form[data-no-enter]").forEach(f => f.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || e.target.tagName === "TEXTAREA" || e.target.tagName === "BUTTON") return;
+    if (e.target.matches("input, select")) {
+      e.preventDefault();
+      const els = [...f.querySelectorAll("input:not([type=hidden]):not([disabled]), select, textarea")]
+        .filter(el => !el.closest("[hidden]") && el.offsetParent !== null);
+      const next = els[els.indexOf(e.target) + 1]; if (next) next.focus();   // move to the next box instead
+    }
   }));
 
   // Photo previews and limit
