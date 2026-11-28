@@ -1,10 +1,54 @@
 {% extends "base.html" %}{% block title %}Admin{% endblock %}
 {% block content %}
-<h1>Admin</h1>
-<p>{{ users }} users · {{ stats.lost }} lost · {{ stats.found }} found · {{ stats.returned }} returned · ranker: {{ stats.ranker }}</p>
-<p>Matches by status: {% for k, v in by_status.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<h1>Admin dashboard</h1>
+<div class="kpis">
+  <div><b>{{ users }}</b><span>students signed up</span></div>
+  <div><b>{{ stats.lost }} / {{ stats.found }}</b><span>lost / found reports</span></div>
+  <div><b>{{ returned }}</b><span>items returned{% if lost_total %} ({{ (returned / lost_total * 100)|round|int }}% of lost){% endif %}</span></div>
+  <div><b>{% if avg_h is none %}–{% elif avg_h < 48 %}{{ avg_h|round(1) }} h{% else %}{{ (avg_h / 24)|round(1) }} days{% endif %}</b><span>average time to return</span></div>
+</div>
+
+<section class="panel">
+  <div class="row-between"><h2 style="margin:0">Reports per day (last 14 days)</h2>
+    <div class="legend"><span><i style="background:#f59e66"></i>Lost</span><span><i style="background:var(--brand)"></i>Found</span></div></div>
+  <div class="bars">
+    {% for d in per_day %}
+    <div class="col" title="{{ d.day.strftime('%d %b') }}: {{ d.lost }} lost, {{ d.found }} found">
+      {% if d.lost + d.found %}<span>{{ d.lost + d.found }}</span>{% endif %}
+      <div class="stack" style="height:{{ ((d.lost + d.found) / peak * 120)|round|int }}px">
+        <i class="l" style="height:{{ (d.lost / peak * 120)|round|int }}px"></i><i class="f" style="height:{{ (d.found / peak * 120)|round|int }}px"></i>
+      </div>
+      <span>{{ d.day.strftime('%d') }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="muted" style="margin-bottom:0">Open right now: {{ open_lost }} lost, {{ open_found }} found. Ranker: {{ stats.ranker }}.</p>
+</section>
+
+<section class="panel">
+  <h2 style="margin-top:0">Matching accuracy (top-3)</h2>
+  {% if evaluation %}
+  <p class="muted">From the last evaluation run on {{ evaluation.label }}, {{ evaluation.n }} lost items with a true match.</p>
+  <div class="hbar">
+    {% for row in evaluation.rows %}
+    <span>{{ row.name }}</span>
+    <div class="track"><div class="fill {{ 'base' if 'Keyword' in row.name }}" style="width:{{ (row.top3 * 100)|round|int }}%"></div><span class="val">{{ (row.top3 * 100)|round|int }}%</span></div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No evaluation yet. Run <code>python -m scripts.evaluate --data eval/real</code> and redeploy.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 style="margin-top:0">Matches by status</h2>
+  <p>{% for k, v in by_status.items() %}<span class="pill muted">{{ k|replace('_', ' ') }}: {{ v }}</span> {% else %}No matches yet.{% endfor %}</p>
+</section>
+
 <h2>Match &amp; handover log</h2>
+<div class="panel" style="padding:8px">
 <table class="log"><tr><th>When</th><th>Match</th><th>Who</th><th>Action</th><th>Note</th></tr>
-{% for e in logs %}<tr><td>{{ e.created_at|dt }}</td><td>#{{ e.match_id }}</td><td>{{ e.actor.email if e.actor else 'system' }}</td><td>{{ e.action }}</td><td>{{ e.note }}</td></tr>{% endfor %}
+{% for e in logs %}<tr><td>{{ e.created_at|dt }}</td><td>#{{ e.match_id }}</td><td>{{ e.actor.email if e.actor else 'system' }}</td><td>{{ e.action|replace('_', ' ') }}</td><td>{{ e.note }}</td></tr>{% endfor %}
 </table>
+</div>
 {% endblock %}

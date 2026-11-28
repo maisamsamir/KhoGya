@@ -17,13 +17,21 @@
   });
 
   // One place vs route
-  document.querySelectorAll("[name=_mode]").forEach(r => r.addEventListener("change", () => {
-    const route = document.querySelector("[name=_mode]:checked").value === "route";
+  const syncMode = () => {
+    const checked = document.querySelector("[name=_mode]:checked"); if (!checked) return;
+    const route = checked.value === "route";
     const to = document.querySelector(".route-to");
     to.hidden = !route;
     if (!route) to.querySelector("select").value = "";
     document.querySelector(".lbl-from").textContent = route ? "From" : "Place";
-  }));
+  };
+  document.querySelectorAll("[name=_mode]").forEach(r => r.addEventListener("change", syncMode));
+  syncMode();
+
+  // Close the account menu when clicking elsewhere
+  document.addEventListener("click", e => {
+    document.querySelectorAll("details.menu[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; });
+  });
 
   // Filter the place lists as you type
   document.querySelectorAll(".place-filter").forEach(inp => inp.addEventListener("input", () => {

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}My reports{% endblock %}
+{% block content %}
+<div class="row-between"><h1>My reports</h1></div>
+<nav class="tabs">
+  {% for key, (label, _) in tabs.items() %}
+  <a href="/my?tab={{ key }}" class="{{ 'on' if key == tab }}">{{ label }}<em>{{ groups[key]|length }}</em></a>
+  {% endfor %}
+</nav>
+<p class="muted">{{ tabs[tab][1] }}.</p>
+{% if groups[tab] %}
+<div class="cards">{% for it in groups[tab] %}{% include "_report_row.html" %}{% endfor %}</div>
+{% else %}
+<div class="empty">
+  {% if tab == 'lost' %}Nothing you're looking for right now. <a href="/report/lost">Report a lost item</a>.
+  {% elif tab == 'found' %}You're not holding any found items. <a href="/report/found">Report something you found</a>.
+  {% elif tab == 'retrieved' %}None of your lost items have come back through Khogya yet.
+  {% elif tab == 'handed' %}You haven't returned anything yet. Thanks in advance!
+  {% else %}No closed or expired reports.{% endif %}
+</div>
+{% endif %}
+{% endblock %}

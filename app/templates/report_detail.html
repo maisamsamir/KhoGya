@@ -1,8 +1,18 @@
 {% extends "base.html" %}{% block title %}{{ r.title }}{% endblock %}
 {% block content %}
+<p><a href="/my?tab={{ 'lost' if r.kind == 'lost' and r.status == 'open' else 'found' if r.status == 'open' else 'retrieved' if r.kind == 'lost' and r.status == 'resolved' else 'handed' if r.status == 'resolved' else 'closed' }}">← My reports</a></p>
+{% if r.status == 'expired' %}
+<form method="post" action="/reports/{{ r.id }}/renew" class="banner">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <span>This report expired and isn't being matched any more. {{ 'Still looking for it?' if r.kind == 'lost' else 'Still holding it?' }}</span>
+  <button class="btn small">Keep it open</button>
+</form>
+{% endif %}
 <div class="panel">
-  <span class="tag {{ r.kind }}">{{ r.kind|capitalize }}</span>
-  {% if r.status != 'open' %}<span class="tag done">{{ r.status }}</span>{% endif %}
+  <div class="row-between">
+    <div><span class="tag {{ r.kind }}">{{ r.kind }}</span> <span class="pill {{ tone }}">{{ status }}</span></div>
+    {% if editable %}<a class="btn small ghost" href="/reports/{{ r.id }}/edit">Edit</a>{% endif %}
+  </div>
   <h1>{{ r.title }}</h1>
   <p>{{ r.description }}</p>
   <dl class="meta">
@@ -14,7 +24,7 @@
   {% if r.photos %}<div class="thumbs">{% for p in r.photos %}<img src="/photo/{{ p.id }}" alt="photo">{% endfor %}</div>{% endif %}
   {% if r.status == 'open' %}
   <form method="post" action="/reports/{{ r.id }}/withdraw" class="inline" onsubmit="return confirm('Close this report?')">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger">{{ 'I got it back / close report' if r.kind == 'lost' else 'Close report' }}</button>
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger">{{ 'I got it back another way / close report' if r.kind == 'lost' else 'Close report' }}</button>
   </form>
   {% endif %}
 </div>
@@ -37,13 +47,13 @@
         <b>{{ m.found.title }}</b>
         <small>Found {{ m.found.time_from|dt }} · {{ describe_place(m.found.loc_from) }}</small>
         <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
-        {% if m.status != 'suggested' %}<span class="tag done">{{ m.status|replace('_', ' ') }}</span>{% endif %}
+        {% if m.status != 'suggested' %}<span class="pill good">{{ m.status|replace('_', ' ') }}</span>{% endif %}
       </div>
     </a>
     {% endfor %}
   </div>
-  {% else %}
-  <div class="empty">
+  {% elif r.status == 'open' %}
+  <div class="empty" style="text-align:left">
     <b>No confident match yet.</b>
     <p>Nothing that has been found so far scores above {{ (threshold * 100)|round|int }}%. Your report stays active, and we'll notify you privately as soon as a matching item is reported.</p>
   </div>

@@ -32,7 +32,22 @@ async def lifespan(app):
         log.exception("could not check the storage bucket")
     # Load the AI models in the background so the first report isn't slow
     threading.Thread(target=embeddings.warmup, daemon=True).start()
+    threading.Thread(target=_expiry_loop, daemon=True).start()
     yield
+
+
+def _expiry_loop():
+    """Close reports older than 30 days, once at startup and then every hour."""
+    import time
+    while True:
+        try:
+            with SessionLocal() as db:
+                n = matching.expire_old(db)
+                if n:
+                    log.info("expired %d old reports", n)
+        except Exception:
+            log.exception("expiry check failed")
+        time.sleep(3600)
 
 
 app = FastAPI(title="Khogya", lifespan=lifespan)
@@ -110,15 +125,48 @@ def healthz():
     return {"ok": True}
 
 
+TABS = {
+    "lost": ("Lost", "Things you're still looking for"),
+    "found": ("Found", "Things you found and are holding"),
+    "retrieved": ("Retrieved", "Your lost items that came back to you"),
+    "handed": ("Handed over", "Found items you returned to their owners"),
+    "closed": ("Closed", "Reports you closed or that expired"),
+}
+
+
+def _tab_of(r: Report) -> str:
+    if r.status == "open":
+        return r.kind
+    if r.status == "resolved":
+        return "retrieved" if r.kind == "lost" else "handed"
+    return "closed"
+
+
+def _my_reports(db, user):
+    rows = db.scalars(select(Report).where(Report.user_id == user.id).order_by(Report.id.desc())).all()
+    groups = {k: [] for k in TABS}
+    for r in rows:
+        text, tone = matching.status_line(db, r)
+        groups[_tab_of(r)].append({"r": r, "status": text, "tone": tone})
+    return groups
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db=Depends(get_db)):
     user = auth.current_user(request, db)
     ctx = {"stats": matching.stats(db)}
     if user:
-        ctx["reports"] = db.scalars(select(Report).where(Report.user_id == user.id).order_by(Report.id.desc())).all()
-        ctx["notes"] = db.scalars(select(Notification).where(Notification.user_id == user.id)
-                                  .order_by(Notification.id.desc()).limit(5)).all()
+        groups = _my_reports(db, user)
+        ctx.update(groups=groups, tabs=TABS, todo=matching.waiting_on_you(db, user),
+                   active=(groups["lost"] + groups["found"])[:4])
     return render(request, "home.html", db, **ctx)
+
+
+@app.get("/my", response_class=HTMLResponse)
+def my_reports(request: Request, tab: str = "lost", user=Depends(user_required), db=Depends(get_db)):
+    if tab not in TABS:
+        tab = "lost"
+    return render(request, "my_reports.html", db, groups=_my_reports(db, user), tabs=TABS, tab=tab)
 
 
 # ------------------------------------------------------------------ sign in
@@ -224,6 +272,41 @@ async def _read_photos(files: list[UploadFile]) -> list:
     return out
 
 
+def _validate(kind, category, title, time_from, time_to, loc_from, loc_to):
+    """Shared checks for new and edited reports. Returns (values, error)."""
+    if category not in config.CATEGORIES:
+        return None, "Pick a category."
+    title = title.strip()[:120]
+    if len(title) < 3:
+        return None, "Give the item a short name, like \"black Casio calculator\"."
+    try:
+        t1, t2 = _parse_dt(time_from), _parse_dt(time_to)
+    except ValueError:
+        return None, "Enter the time window."
+    if t2 < t1:
+        t1, t2 = t2, t1
+    if t1 > now() + timedelta(minutes=10):
+        return None, "The time can't be in the future."
+    t2 = min(t2, now())
+    if t2 - t1 > timedelta(days=14):
+        return None, "Keep the time window under 14 days."
+    lf = locations.get(loc_from) if loc_from else None
+    lt = locations.get(loc_to) if loc_to else None
+    if kind == "found" and not lf:
+        return None, "Say where you found it."
+    return dict(category=category, title=title, time_from=t1, time_to=t2,
+                loc_from=lf.id if lf else None, loc_to=lt.id if (lt and lf and lt.id != lf.id) else None), None
+
+
+def _rematch(db, r: Report) -> int:
+    if r.status != "open":
+        return 0
+    if r.kind == "lost":
+        matching.refresh_lost(db, r)
+        return 0
+    return matching.on_found_reported(db, r)
+
+
 @app.post("/report/{kind}")
 async def report_submit(
     kind: str, request: Request,
@@ -242,26 +325,9 @@ async def report_submit(
         flash(request, msg, "err")
         return back(f"/report/{kind}")
 
-    if category not in config.CATEGORIES:
-        return fail("Pick a category.")
-    title = title.strip()[:120]
-    if len(title) < 3:
-        return fail("Give the item a short name, like \"black Casio calculator\".")
-    try:
-        t1, t2 = _parse_dt(time_from), _parse_dt(time_to)
-    except ValueError:
-        return fail("Enter the time window.")
-    if t2 < t1:
-        t1, t2 = t2, t1
-    if t1 > now() + timedelta(minutes=10):
-        return fail("The time can't be in the future.")
-    t2 = min(t2, now())
-    if t2 - t1 > timedelta(days=14):
-        return fail("Keep the time window under 14 days.")
-    lf = locations.get(loc_from) if loc_from else None
-    lt = locations.get(loc_to) if loc_to else None
-    if kind == "found" and not lf:
-        return fail("Say where you found it.")
+    vals, err = _validate(kind, category, title, time_from, time_to, loc_from, loc_to)
+    if err:
+        return fail(err)
     if kind == "lost":
         today = db.scalar(select(func.count(Report.id)).where(
             Report.user_id == user.id, Report.kind == "lost", Report.created_at > now() - timedelta(days=1)))
@@ -274,19 +340,16 @@ async def report_submit(
     if kind == "found" and not blobs:
         return fail("Add at least one photo of the item you found. Only possible owners will ever see it.")
 
-    r = Report(kind=kind, user_id=user.id, category=category, title=title,
-               description=description.strip()[:1500], loc_from=lf.id if lf else None,
-               loc_to=lt.id if (lt and lf and lt.id != lf.id) else None, place_note=place_note.strip()[:200],
-               time_from=t1, time_to=t2, kept_at=kept_at.strip()[:200])
+    r = Report(kind=kind, user_id=user.id, description=description.strip()[:1500],
+               place_note=place_note.strip()[:200], kept_at=kept_at.strip()[:200], **vals)
     stored = [(b, "image/jpeg", storage.save(b, "image/jpeg")) for b in blobs]
     matching.index_report(r, stored)
     db.add(r)
     db.commit()
+    n = _rematch(db, r)
     if kind == "lost":
-        matching.refresh_lost(db, r)
         flash(request, "Report saved. Here are the closest matches.")
     else:
-        n = matching.on_found_reported(db, r)
         flash(request, "Thanks! The item is saved privately. "
               + (f"{n} possible owner(s) were notified." if n else "We'll notify the owner as soon as a matching lost report comes in."))
     return back(f"/reports/{r.id}")
@@ -304,8 +367,65 @@ def report_detail(rid: int, request: Request, user=Depends(user_required), db=De
     r = _own_report(db, rid, user)
     ms = matching.matches_for(db, r)
     active = [m for m in ms if m.status in matching.ACTIVE + ("handed_over",)]
-    return render(request, "report_detail.html", db, r=r, matches=ms, active=active,
-                  threshold=config.MATCH_THRESHOLD)
+    status, tone = matching.status_line(db, r)
+    editable = r.status == "open" and not any(m.status in ("claimed", "confirmed", "handed_over") for m in ms)
+    return render(request, "report_detail.html", db, r=r, matches=ms, active=active, status=status, tone=tone,
+                  editable=editable, threshold=config.MATCH_THRESHOLD)
+
+
+@app.get("/reports/{rid}/edit", response_class=HTMLResponse)
+def report_edit_page(rid: int, request: Request, user=Depends(user_required), db=Depends(get_db)):
+    r = _own_report(db, rid, user)
+    if r.status != "open":
+        flash(request, "Only open reports can be edited.", "err")
+        return back(f"/reports/{rid}")
+    return render(request, "report_form.html", db, kind=r.kind, now=now(), r=r)
+
+
+@app.post("/reports/{rid}/edit")
+async def report_edit(
+    rid: int, request: Request,
+    category: str = Form(...), title: str = Form(...), description: str = Form(""),
+    loc_from: str = Form(""), loc_to: str = Form(""), place_note: str = Form(""),
+    time_from: str = Form(...), time_to: str = Form(...), kept_at: str = Form(""),
+    photos: list[UploadFile] = File(default=[]), remove_photo: list[int] = Form(default=[]), csrf: str = Form(""),
+    user=Depends(user_required), db=Depends(get_db),
+):
+    if not secrets.compare_digest(csrf, request.session.get("csrf", "-")):
+        raise HTTPException(400, "Your session expired. Go back, reload the page and try again.")
+    r = _own_report(db, rid, user)
+    if r.status != "open":
+        raise HTTPException(400, "Only open reports can be edited.")
+
+    def fail(msg):
+        flash(request, msg, "err")
+        return back(f"/reports/{rid}/edit")
+
+    vals, err = _validate(r.kind, category, title, time_from, time_to, loc_from, loc_to)
+    if err:
+        return fail(err)
+    keep = [p for p in r.photos if p.id not in set(remove_photo)]
+    try:
+        blobs = await _read_photos(photos)
+    except ValueError as e:
+        return fail(str(e))
+    if len(keep) + len(blobs) > config.MAX_PHOTOS:
+        return fail(f"Up to {config.MAX_PHOTOS} photos in total. Remove one first.")
+    if r.kind == "found" and not keep and not blobs:
+        return fail("A found report needs at least one photo.")
+    for k, v in vals.items():
+        setattr(r, k, v)
+    r.description, r.place_note, r.kept_at = description.strip()[:1500], place_note.strip()[:200], kept_at.strip()[:200]
+    for p in list(r.photos):
+        if p not in keep:
+            r.photos.remove(p)
+    stored = [(b, "image/jpeg", storage.save(b, "image/jpeg")) for b in blobs]
+    matching.index_text(r)
+    matching.add_photos(r, stored)
+    db.commit()
+    n = _rematch(db, r)
+    flash(request, "Report updated and matches recalculated." + (f" {n} possible owner(s) were notified." if n else ""))
+    return back(f"/reports/{rid}")
 
 
 @app.post("/reports/{rid}/refresh", dependencies=[Depends(check_csrf)])
@@ -317,17 +437,29 @@ def report_refresh(rid: int, request: Request, user=Depends(user_required), db=D
     return back(f"/reports/{rid}")
 
 
+@app.post("/reports/{rid}/renew", dependencies=[Depends(check_csrf)])
+def report_renew(rid: int, request: Request, user=Depends(user_required), db=Depends(get_db)):
+    r = _own_report(db, rid, user)
+    if r.status != "expired":
+        raise HTTPException(400)
+    r.status, r.closed_at, r.renewed_at = "open", None, now()
+    db.commit()
+    _rematch(db, r)
+    flash(request, f"Your report is open again for another {matching.EXPIRE_DAYS} days.")
+    return back(f"/reports/{rid}")
+
+
 @app.post("/reports/{rid}/withdraw", dependencies=[Depends(check_csrf)])
 def report_withdraw(rid: int, request: Request, user=Depends(user_required), db=Depends(get_db)):
     r = _own_report(db, rid, user)
-    r.status = "withdrawn"
+    matching.close_report(db, r, "withdrawn")
     for m in db.scalars(select(Match).where((Match.lost_id == r.id) | (Match.found_id == r.id))).all():
         if m.status in matching.ACTIVE:
             m.status = "closed"
             matching.log_event(db, m, user.id, "closed", "report withdrawn")
     db.commit()
-    flash(request, "Report closed.")
-    return back("/")
+    flash(request, "Report closed. You can find it under My reports → Closed.")
+    return back("/my")
 
 
 # ------------------------------------------------------------------ matches
@@ -429,7 +561,8 @@ def match_handover(mid: int, request: Request, place: str = Form(""), when: str 
     other = m.found if role == "owner" else m.lost
     if m.owner_confirmed and m.finder_confirmed:
         m.status = "handed_over"
-        m.lost.status = m.found.status = "resolved"
+        matching.close_report(db, m.lost, "resolved")
+        matching.close_report(db, m.found, "resolved")
         matching.close_other_matches(db, m)
         matching.log_event(db, m, None, "handed_over", "both sides confirmed. Item returned.")
         matching.notify(db, other.user_id, f"Handover of \"{m.lost.title}\" is complete. Thank you!", f"/matches/{m.id}")
@@ -493,9 +626,50 @@ def admin(request: Request, user=Depends(user_required), db=Depends(get_db)):
     if not auth.is_admin(user):
         raise HTTPException(404)
     logs = db.scalars(select(LogEntry).order_by(LogEntry.id.desc()).limit(200)).all()
+    reports = db.scalars(select(Report)).all()
     ms = db.scalars(select(Match)).all()
     by_status = {}
     for m in ms:
         by_status[m.status] = by_status.get(m.status, 0) + 1
+
+    # reports per day, last 14 days
+    today = now().date()
+    days = [today - timedelta(days=i) for i in range(13, -1, -1)]
+    per_day = [{"day": d, "lost": 0, "found": 0} for d in days]
+    idx = {d: i for i, d in enumerate(days)}
+    for r in reports:
+        i = idx.get(r.created_at.date())
+        if i is not None:
+            per_day[i][r.kind] += 1
+    peak = max([1] + [d["lost"] + d["found"] for d in per_day])
+
+    # time from lost report to handover
+    done = [m for m in ms if m.status == "handed_over"]
+    hours = []
+    for m in done:
+        end = db.scalar(select(LogEntry.created_at).where(LogEntry.match_id == m.id, LogEntry.action == "handed_over"))
+        if end:
+            hours.append((end - m.lost.created_at).total_seconds() / 3600)
+    avg_h = sum(hours) / len(hours) if hours else None
+    lost_total = sum(r.kind == "lost" for r in reports)
+
     return render(request, "admin.html", db, logs=logs, by_status=by_status, stats=matching.stats(db),
-                  users=db.scalar(select(func.count(User.id))))
+                  users=db.scalar(select(func.count(User.id))), per_day=per_day, peak=peak,
+                  returned=len(done), avg_h=avg_h, lost_total=lost_total,
+                  open_lost=sum(r.kind == "lost" and r.status == "open" for r in reports),
+                  open_found=sum(r.kind == "found" and r.status == "open" for r in reports),
+                  evaluation=_load_eval())
+
+
+def _load_eval():
+    """Latest evaluation results, real data preferred over the demo sample."""
+    for name, label in (("real", "your real objects"), ("sample", "demo sample (made-up data)")):
+        f = config.ROOT_DIR / "eval" / name / "results.json"
+        if f.exists():
+            try:
+                res = json.loads(f.read_text())["results"]
+            except Exception:
+                continue
+            rows = [{"name": k, "top1": v["top1"], "top3": v["top3"]} for k, v in res.items() if "users" not in k]
+            return {"label": label, "rows": rows, "n": next(iter(res.values()))["lost_with_match"]}
+    return None

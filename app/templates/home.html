@@ -3,7 +3,7 @@
 {% if not user %}
 <section class="hero">
   <h1>Lost something on campus?</h1>
-  <p>Tell Khogya what you lost, where and when. Our AI compares it privately with items other students have found and shows you the 3 most likely matches.</p>
+  <p>Tell Khogya what you lost, where and when. Our AI privately compares it with items other students have found and shows you the 3 most likely matches.</p>
   <div class="actions">
     <a class="btn" href="/login?next=/report/lost">I lost something</a>
     <a class="btn ghost" href="/login?next=/report/found">I found something</a>
@@ -17,30 +17,35 @@
 </section>
 <p class="muted center">{{ stats.lost }} lost · {{ stats.found }} found · {{ stats.returned }} returned so far</p>
 {% else %}
-<div class="actions big">
-  <a class="btn" href="/report/lost">I lost something</a>
-  <a class="btn ghost" href="/report/found">I found something</a>
+<div class="hello">
+  <h1>Hi {{ user.name or 'there' }} 👋</h1>
+  <span class="muted">{{ stats.returned }} item{{ '' if stats.returned == 1 else 's' }} returned on campus so far</span>
 </div>
-{% if notes %}
-<h2>Latest updates</h2>
-<ul class="notes">
-  {% for n in notes %}<li class="{{ 'unread' if not n.read }}"><a href="{{ n.link }}">{{ n.text }}</a><small>{{ n.created_at|dt }}</small></li>{% endfor %}
-</ul>
+
+<div class="start">
+  <a class="lost" href="/report/lost"><span class="ic">🔍</span><div><b>I lost something</b><span>Describe it and we'll search everything that's been found.</span></div></a>
+  <a class="found" href="/report/found"><span class="ic">🤲</span><div><b>I found something</b><span>Saved privately. Only the likely owner ever sees it.</span></div></a>
+</div>
+
+{% if todo %}
+<section class="panel todo">
+  <div class="row-between"><h2 style="margin:0">Waiting on you</h2><span class="pill action">{{ todo|length }}</span></div>
+  <ul>{% for text, link in todo[:6] %}<li><a href="{{ link }}">{{ text }}</a></li>{% endfor %}</ul>
+</section>
 {% endif %}
+
 <h2>Your reports</h2>
-{% if reports %}
-<div class="cards">
-{% for r in reports %}
-  <a class="card report {{ r.kind }}" href="/reports/{{ r.id }}">
-    <span class="tag {{ r.kind }}">{{ r.kind|capitalize }}</span>
-    {% if r.status != 'open' %}<span class="tag done">{{ r.status }}</span>{% endif %}
-    <b>{{ r.title }}</b>
-    <small>{{ r.category }} · {{ describe_place(r.loc_from, r.loc_to) }} · {{ r.time_from|dt }}</small>
-  </a>
-{% endfor %}
+<div class="tiles">
+  {% for key in ['lost', 'found', 'retrieved', 'handed'] %}
+  <a class="tile" href="/my?tab={{ key }}"><b>{{ groups[key]|length }}</b><span>{{ tabs[key][0] }}{{ ' · active' if key in ['lost', 'found'] }}</span></a>
+  {% endfor %}
 </div>
+
+<div class="row-between"><h2>Active</h2><a href="/my">See all reports →</a></div>
+{% if active %}
+<div class="cards">{% for it in active %}{% include "_report_row.html" %}{% endfor %}</div>
 {% else %}
-<p class="muted">No reports yet.</p>
+<div class="empty">Nothing active right now. If you lose or find something, start above.</div>
 {% endif %}
 {% endif %}
 {% endblock %}
