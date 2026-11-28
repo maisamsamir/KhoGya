@@ -92,7 +92,7 @@
   // The chosen files are kept in a list and put back into the input, so a new pick adds instead of replacing.
   document.querySelectorAll("input[type=file][name=photos]").forEach(inp => {
     const form = inp.closest("form"), box = form.querySelector(".previews");
-    const MAX = 3, existing = +(inp.dataset.existing || 0);
+    const MAX = +(inp.dataset.max || 3), existing = +(inp.dataset.existing || 0);
     let files = [];
     const room = () => MAX - (existing - form.querySelectorAll("input[name=remove_photo]:checked").length);
     const note = document.createElement("div"); note.className = "photo-note"; box.insertAdjacentElement("afterend", note);
@@ -107,16 +107,17 @@
         fig.append(img, x); box.appendChild(fig);
       });
       const left = room() - files.length;
-      note.textContent = files.length ? (left > 0 ? `${files.length} added. You can add ${left} more.` : "That's the maximum of 3 photos.") : "";
+      note.textContent = !files.length || MAX === 1 ? "" : left > 0 ? `${files.length} added. You can add ${left} more.` : `That's the maximum of ${MAX} photos.`;
       inp.classList.remove("invalid"); const m = inp.nextElementSibling; if (m && m.classList.contains("field-msg")) m.remove();
     };
     inp.addEventListener("change", () => {
       const picked = [...inp.files].filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name));
       const fresh = picked.filter(f => !files.some(g => g.name === f.name && g.size === f.size));
       const space = Math.max(0, room() - files.length);
-      files = files.concat(fresh.slice(0, space));
+      files = MAX === 1 ? fresh.slice(0, 1) : files.concat(fresh.slice(0, space));   // one-photo forms: a new pick replaces
       sync();
-      if (fresh.length > space) note.textContent = `Only ${MAX} photos in total, so ${fresh.length - space} ${fresh.length - space === 1 ? "wasn't" : "weren't"} added.`;
+      if (MAX === 1 && fresh.length > 1) note.textContent = "A found item takes just one photo, so only the first was kept.";
+      else if (MAX > 1 && fresh.length > space) note.textContent = `Only ${MAX} photos in total, so ${fresh.length - space} ${fresh.length - space === 1 ? "wasn't" : "weren't"} added.`;
     });
     form.querySelectorAll("input[name=remove_photo]").forEach(c => c.addEventListener("change", sync));
   });
@@ -148,7 +149,9 @@
     if (el.type === "file") {
       const files = [...el.files], existing = +(el.dataset.existing || 0);
       const removed = form.querySelectorAll("input[name=remove_photo]:checked").length;
-      if (files.length > 3 || existing - removed + files.length > 3) return "Up to 3 photos in total.";
+      const max = +(el.dataset.max || 3);
+      if (max === 1 && files.length > 1) return "A found item takes just one photo.";
+      if (files.length > max || existing - removed + files.length > max) return `Up to ${max} photos in total.`;
       const big = files.find(f => f.size > 8 * 1024 * 1024); if (big) return big.name + " is larger than 8 MB.";
       if (el.required && !files.length) return MSG.photos;
       if (existing && form.dataset.kind === "found" && existing - removed + files.length === 0)

@@ -64,11 +64,21 @@
   </fieldset>
 
   {% if editing and r.photos %}
+  {% if kind == 'lost' %}
   <p style="margin:14px 0 0;font-weight:600;font-size:14px">Current photos <span class="muted" style="font-weight:400">(tick to remove)</span></p>
   <div class="thumbs">{% for p in r.photos %}<label><img src="/photo/{{ p.id }}" alt=""><input type="checkbox" name="remove_photo" value="{{ p.id }}"> remove</label>{% endfor %}</div>
+  {% else %}
+  <p style="margin:14px 0 0;font-weight:600;font-size:14px">Current photo</p>
+  <div class="thumbs"><img src="/photo/{{ r.photos[0].id }}" alt=""></div>
   {% endif %}
-  <label>{{ 'Add photos' if editing else 'Photos' }} {{ '(optional, up to 3)' if kind == 'lost' else ('(up to 3 in total)' if editing else '(at least 1, up to 3)') }}
-    <input type="file" name="photos" accept="image/*" multiple data-existing="{{ r.photos|length if editing else 0 }}" {% if kind == 'found' and not editing %}required{% endif %}>
+  {% endif %}
+  {% if kind == 'lost' %}
+  <label>{{ 'Add photos' if editing else 'Photos' }} (optional, up to 3)
+    <input type="file" name="photos" accept="image/*" multiple data-max="3" data-existing="{{ r.photos|length if editing else 0 }}">
+  {% else %}
+  <label>{{ 'Replace the photo' if editing else 'Photo' }} {{ '(optional; a new one replaces the current photo)' if editing else '(one clear photo of the item)' }}
+    <input type="file" name="photos" accept="image/*" data-max="1" data-replace="{{ 1 if editing else 0 }}" data-existing="0" {% if not editing %}required{% endif %}>
+  {% endif %}
   </label>
   <div class="previews"></div>
 
