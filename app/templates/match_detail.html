@@ -12,6 +12,7 @@
     {% if other.photos %}<div class="thumbs">{% for p in other.photos %}<img src="/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
     <h3>Why we think it's a match</h3>
     <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% include "_why.html" %}
   {% else %}
     <p class="muted">Lost {{ other.time_from|dt }} to {{ other.time_to|dt }} around {{ describe_place(other.loc_from, other.loc_to) }}.</p>
     <p><b>Their description:</b> {{ other.description or '(none)' }}</p>
@@ -28,9 +29,10 @@
   <textarea name="proof" rows="3" required minlength="5" maxlength="1000"></textarea>
   <div class="actions"><button class="btn">Yes, it's mine</button>
     <button class="btn ghost" formaction="/matches/{{ m.id }}/reject" formnovalidate>Not mine</button></div>
+  <p class="need-help">Not sure what to write? <a href="/help#faq-secret">What's the secret detail for?</a></p>
 </form>
 {% elif role == 'owner' and m.status == 'claimed' %}
-<div class="panel"><p>Waiting for the finder to confirm. You'll be notified.</p></div>
+<div class="panel"><p>Waiting for the finder to confirm. You'll be notified.</p><p class="need-help"><a href="/help#faq-declined">What if the finder declines?</a></p></div>
 {% elif role == 'finder' and m.status == 'claimed' %}
 <form method="post" action="/matches/{{ m.id }}/confirm" class="panel">
   <h2>Does this match the item you found?</h2>
@@ -38,6 +40,7 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="actions"><button class="btn">Yes, give contact details</button>
     <button class="btn ghost" formaction="/matches/{{ m.id }}/decline">No, details don't match</button></div>
+  <p class="need-help"><a href="/help#faq-shared">What gets shared if I confirm?</a> · Suspect a false claim? <a href="/help#contact">Tell support</a></p>
 </form>
 {% endif %}
 

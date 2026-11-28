@@ -16,9 +16,9 @@ from PIL import Image
 from sqlalchemy import func, select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, config, locations, matching, storage
+from . import auth, config, locations, mailer, matching, storage
 from .ai import embeddings
-from .db import LogEntry, Match, Notification, Photo, Report, SessionLocal, User, init_db, now
+from .db import LogEntry, Match, Notification, Photo, Report, SessionLocal, SupportTicket, User, init_db, now
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("khogya")
@@ -65,6 +65,8 @@ templates.env.globals.update(
 )
 templates.env.filters["dt"] = lambda d: d.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ") if d else ""
 templates.env.filters["fromjson"] = json.loads
+from .ai.features import breakdown as _breakdown  # noqa: E402
+templates.env.filters["why"] = lambda m: _breakdown(json.loads(m.features_json or "{}"))
 # 03001234567 -> 923001234567 for WhatsApp links
 templates.env.filters["regex_pk"] = lambda d: ("92" + d[1:]) if d.startswith("0") else d
 
@@ -851,9 +853,60 @@ def api_locations():
                          for l in locations.all_locations()])
 
 
-@app.get("/how-it-works", response_class=HTMLResponse)
-def how(request: Request, db=Depends(get_db)):
-    return render(request, "how.html", db, threshold=config.MATCH_THRESHOLD)
+@app.get("/how-it-works")
+def how():
+    return back("/help#how")
+
+
+def _help_page(request, db, form=None, err=None, sent=None):
+    user = auth.current_user(request, db)
+    v = dict(name=(user.name if user else ""), email=(user.email if user else ""), topic="", report_ref="", message="")
+    if form:
+        v.update({k: str(form.get(k) or "") for k in v})
+    field, msg = err or ("", "")
+    resp = render(request, "help.html", db, threshold=config.MATCH_THRESHOLD, topics=config.SUPPORT_TOPICS,
+                  support_email=config.SUPPORT_EMAIL, v=v, err_field=field, err_msg=msg, sent=sent,
+                  expire_days=matching.EXPIRE_DAYS)
+    if err:
+        resp.status_code = 400
+    return resp
+
+
+@app.get("/help", response_class=HTMLResponse)
+def help_page(request: Request, db=Depends(get_db)):
+    sent = request.session.pop("support_sent", None)
+    return _help_page(request, db, sent=sent)
+
+
+@app.post("/help/contact", dependencies=[Depends(check_csrf)])
+def help_contact(request: Request, name: str = Form(""), email: str = Form(""), topic: str = Form(""),
+                 report_ref: str = Form(""), message: str = Form(""), website: str = Form(""), db=Depends(get_db)):
+    if website:  # hidden field only bots fill in
+        return back("/help")
+    user = auth.current_user(request, db)
+    form = dict(name=name, email=email, topic=topic, report_ref=report_ref, message=message)
+    email = (user.email if user else email.strip().lower())[:200]
+    if not user and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return _help_page(request, db, form, ("email", "Enter an email address we can reply to."))
+    if topic not in config.SUPPORT_TOPICS:
+        return _help_page(request, db, form, ("topic", "Choose what it's about."))
+    message = message.strip()
+    if len(message) < 10:
+        return _help_page(request, db, form, ("message", "Tell us a little more (at least a sentence)."))
+    recent = db.scalar(select(func.count(SupportTicket.id)).where(
+        SupportTicket.email == email, SupportTicket.created_at > now() - timedelta(hours=1)))
+    if recent >= 5:
+        return _help_page(request, db, form, ("", "You've sent several requests in the last hour. We'll get back to you soon."))
+    t = SupportTicket(user_id=user.id if user else None, name=(user.name if user else name.strip())[:120] or "",
+                      email=email, topic=topic, report_ref=report_ref.strip().lstrip("#")[:40], message=message[:4000])
+    db.add(t)
+    db.commit()
+    if config.SUPPORT_EMAIL:
+        mailer.send(config.SUPPORT_EMAIL, f"[Khogya support #{t.id}] {topic}",
+                    f"From: {t.name or '-'} <{t.email}>\nReport #: {t.report_ref or '-'}\n\n{t.message}\n\n"
+                    f"Open it in the admin console: /admin/support")
+    request.session["support_sent"] = t.id
+    return back("/help#contact")
 
 
 # ------------------------------------------------------------------ admin console (separate layout)
@@ -865,7 +918,8 @@ def admin_required(request: Request, db=Depends(get_db)) -> User:
 
 
 def render_admin(request, name, db, section, **ctx):
-    ctx.update(section=section)
+    ctx.update(section=section, open_support=db.scalar(
+        select(func.count(SupportTicket.id)).where(SupportTicket.status == "open")))
     return render(request, name, db, **ctx)
 
 
@@ -978,6 +1032,31 @@ def admin_users(request: Request, user=Depends(admin_required), db=Depends(get_d
         c = counts.setdefault(uid, {"lost": 0, "found": 0})
         c[kind] += 1
     return render_admin(request, "admin/users.html", db, "users", users=users, counts=counts)
+
+
+@app.get("/admin/support", response_class=HTMLResponse)
+def admin_support(request: Request, status: str = "open", user=Depends(admin_required), db=Depends(get_db)):
+    q = select(SupportTicket).order_by(SupportTicket.id.desc())
+    if status in ("open", "resolved"):
+        q = q.where(SupportTicket.status == status)
+    tickets = db.scalars(q.limit(300)).all()
+    counts = dict(db.execute(select(SupportTicket.status, func.count(SupportTicket.id)).group_by(SupportTicket.status)).all())
+    return render_admin(request, "admin/support.html", db, "support", tickets=tickets, status=status, counts=counts)
+
+
+@app.post("/admin/support/{tid}", dependencies=[Depends(check_csrf)])
+def admin_support_update(tid: int, request: Request, status: str = Form(""), admin_note: str = Form(""),
+                         user=Depends(admin_required), db=Depends(get_db)):
+    t = db.get(SupportTicket, tid)
+    if not t:
+        raise HTTPException(404)
+    t.admin_note = admin_note.strip()[:2000]
+    if status in ("open", "resolved") and status != t.status:
+        t.status = status
+        t.resolved_at = now() if status == "resolved" else None
+    db.commit()
+    flash(request, f"Request #{t.id} saved.")
+    return back("/admin/support")
 
 
 @app.get("/admin/log", response_class=HTMLResponse)

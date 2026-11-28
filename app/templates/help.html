@@ -1,0 +1,97 @@
+{% extends "base.html" %}{% block title %}Help{% endblock %}
+{% set faq = [
+  ("Reporting", [
+    ("browse", "Why can't I browse all the found items?", "To stop people claiming things that aren't theirs. You describe your item and the AI finds it for you."),
+    ("where-lost", "What if I don't know exactly where I lost it?", "Pick \"Somewhere on a route\" (for example C3 to SINES) or \"Not sure\", and add any detail under \"Exact spot\"."),
+    ("place-list", "The place I want isn't in the list.", "Pick the closest place from the list, then write the detail (like \"near cafe 3\" or \"2nd floor lab\") under \"Exact spot\"."),
+    ("one-photo", "Why can a found item have only one photo?", "One clear photo is enough to match, and it keeps the item's details private."),
+    ("edit", "Can I edit my report?", "Yes, from the report's page, until someone claims the item."),
+    ("open-days", "How long does a report stay open?", expire_days ~ " days. After that we ask you, and you can keep it open."),
+  ]),
+  ("Matching", [
+    ("percent", "What does the match % mean?", "How confident the AI is that it's the same item, based on the photo, description, place and time."),
+    ("no-match", "Why do I see \"no confident match\"?", "Nothing similar has been found yet. Your report stays active and you'll be notified as soon as something turns up."),
+    ("not-mine", "I see a match that isn't mine.", "Tap \"Not mine\" and the next best match takes its place."),
+    ("finder-knows", "Will the finder know I'm looking?", "No. They only hear from the app if you claim their item."),
+  ]),
+  ("Claiming and handover", [
+    ("secret", "What's the secret detail for?", "Something only the owner would know (a sticker, a scratch, what's inside), so the finder can check the item is really yours."),
+    ("declined", "What if the finder declines my claim?", "That item is removed from your list and your report stays open, so we keep looking."),
+    ("shared", "What gets shared after a match is confirmed?", "Name, department, batch, phone and email, plus any note either of you adds. Your CMS ID is never shared."),
+    ("meet", "Where should we meet?", "A busy public spot on campus, like a school reception or a cafe."),
+    ("got-back", "I got my item back some other way.", "Open the report and choose \"I got it back another way / close report\"."),
+  ]),
+  ("Account", [
+    ("password", "I forgot my password.", "On the sign-in page, choose \"Sign in with a code\". We'll email you a 6-digit code."),
+    ("code-email", "I didn't get the code email.", "Check Spam or Junk, wait a minute, then ask for a new code. Still nothing? Contact support below."),
+    ("nust-email", "Why do I need a NUST email?", "So that only NUST students and staff can use Khogya."),
+    ("false-claim", "Someone made a false claim.", "Tell us using the support form below. Pick \"False claim or misuse\" and include the report number."),
+  ]),
+] %}
+{% block content %}
+<div class="help-head">
+  <h1>Help &amp; support</h1>
+  <p class="muted">Answers to common questions, how matching works, and a way to reach us.</p>
+  <input type="search" id="faqSearch" class="help-search" placeholder="Search help, e.g. password, photo, claim" aria-label="Search help" autocomplete="off">
+  <nav class="help-jump"><a href="#faq">Questions</a><a href="#how">How it works</a><a href="#contact">Contact support</a></nav>
+</div>
+
+<section id="faq">
+  {% for group, items in faq %}
+  <div class="faq-group">
+    <h2>{{ group }}</h2>
+    {% for id, q, a in items %}
+    <details class="faq" id="faq-{{ id }}"><summary>{{ q }}</summary><p>{{ a }}</p></details>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <p class="faq-none muted" hidden>No questions match that. <a href="#contact">Ask us directly</a>.</p>
+</section>
+
+<section id="how" class="panel prose">
+  <h2>How Khogya matches items</h2>
+  <ol>
+    <li><b>Filters first.</b> A found item is only considered if it's in the same category, was found after the item was lost, and is within walking distance of where it was lost. Routes like "C3 to SINES" count the whole path between the two places.</li>
+    <li><b>Scores.</b> For each remaining item, the AI checks how similar the descriptions are, how similar the photos are, whether a photo fits the other description, how far apart the places are on campus, whether they're in the same zone, and the time in between.</li>
+    <li><b>Combine.</b> A model trained on look-alike items turns those scores into one match %.</li>
+    <li><b>Top 3 or nothing.</b> You see at most 3 items scoring at least {{ (threshold * 100)|round|int }}%, each with its reasons. If nothing scores that high, you see "no confident match" and we keep watching for you.</li>
+    <li><b>Claim, confirm, hand over.</b> You claim with a detail only the owner would know. The finder checks it. Once they confirm, you both see each other's contact details, meet, and both confirm the handover.</li>
+  </ol>
+  <h3>Privacy</h3>
+  <ul>
+    <li>Found items are never listed or searchable. Only the owner of a matching lost report sees a found item's photo.</li>
+    <li>Finders only hear from the app when someone claims their item.</li>
+    <li>Contact details are shared only after the finder confirms. CMS IDs are never shared with other students.</li>
+    <li>Photo location data (GPS) is removed when you upload.</li>
+  </ul>
+</section>
+
+<section id="contact" class="panel">
+  <h2>Contact support</h2>
+  {% if sent %}
+  <div class="flash ok">Thanks! Your request #{{ sent }} reached the Khogya team. We'll reply by email{{ ' to ' ~ user.email if user }}.</div>
+  {% endif %}
+  <p class="muted">Didn't find your answer? Send us a message and we'll reply by email.{% if support_email %} You can also write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.{% endif %}</p>
+  <form method="post" action="/help/contact" data-no-enter data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+    {% if not user %}
+    <div class="grid2">
+      <label>Your name<input name="name" value="{{ v.name }}" maxlength="120" autocomplete="name"></label>
+      <label>Email to reply to<input type="email" name="email" value="{{ v.email }}" required maxlength="200" autocomplete="email"></label>
+    </div>
+    {% endif %}
+    <div class="grid2">
+      <label>What's it about?
+        <select name="topic" required>
+          <option value="">Choose…</option>
+          {% for t in topics %}<option {{ 'selected' if v.topic == t }}>{{ t }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Report # (optional)<input name="report_ref" value="{{ v.report_ref }}" maxlength="40" inputmode="numeric" placeholder="e.g. 42"></label>
+    </div>
+    <label>Message<textarea name="message" rows="4" required minlength="10" maxlength="4000" placeholder="What happened, and what you expected.">{{ v.message }}</textarea></label>
+    <button class="btn">Send to support</button>
+  </form>
+</section>
+{% endblock %}

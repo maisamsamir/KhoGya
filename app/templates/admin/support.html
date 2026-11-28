@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}{% block title %}Support{% endblock %}{% block heading %}Support requests{% endblock %}
+{% block content %}
+<nav class="seg-tabs">
+  <a href="/admin/support?status=open" class="{{ 'on' if status == 'open' }}">Open <em>{{ counts.get('open', 0) }}</em></a>
+  <a href="/admin/support?status=resolved" class="{{ 'on' if status == 'resolved' }}">Resolved <em>{{ counts.get('resolved', 0) }}</em></a>
+  <a href="/admin/support?status=all" class="{{ 'on' if status == 'all' }}">All</a>
+</nav>
+{% for t in tickets %}
+<section class="box ticket">
+  <div class="mtop">
+    <div><b>#{{ t.id }} · {{ t.topic }}</b>
+      <div class="small muted">{{ t.name or 'No name' }} · <a href="mailto:{{ t.email }}?subject={{ ('Re: Khogya support #' ~ t.id)|urlencode }}">{{ t.email }}</a>
+        {% if not t.user_id %} · not signed in{% else %} · <a href="/admin/reports?by=email&q={{ t.email|urlencode }}">their reports</a>{% endif %}
+        · {{ t.created_at|dt }}</div></div>
+    <span class="chip st-{{ 'expired' if t.status == 'open' else 'resolved' }}">{{ t.status }}</span>
+  </div>
+  {% if t.report_ref %}<p class="small">About report <a href="/admin/reports/{{ t.report_ref }}">#{{ t.report_ref }}</a></p>{% endif %}
+  <p class="pre">{{ t.message }}</p>
+  <form method="post" action="/admin/support/{{ t.id }}" class="ticket-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="admin_note" value="{{ t.admin_note }}" placeholder="Internal note (only admins see this)" maxlength="2000">
+    {% if t.status == 'open' %}<button name="status" value="resolved">Mark resolved</button>
+    {% else %}<button name="status" value="open" class="ghost">Reopen</button>{% endif %}
+    <button name="status" value="" class="ghost">Save note</button>
+  </form>
+</section>
+{% else %}
+<section class="box"><p class="muted">No {{ status if status != 'all' else '' }} support requests.</p></section>
+{% endfor %}
+{% endblock %}
