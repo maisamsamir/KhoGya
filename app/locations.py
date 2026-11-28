@@ -55,7 +55,10 @@ def all_locations() -> list:
 def get(loc_id) -> Location | None:
     if loc_id in (None, ""):
         return None
-    return _data()[1].get(int(loc_id))
+    try:
+        return _data()[1].get(int(loc_id))
+    except (TypeError, ValueError):
+        return None
 
 
 def find(text: str) -> Location | None:

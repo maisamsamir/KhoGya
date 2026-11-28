@@ -216,3 +216,14 @@ def test_found_item_takes_one_photo():
         r = finder.post(f"/reports/{rid}/edit", data=data, files=[("photos", ("c.png", png((7, 8, 9)), "image/png"))],
                         follow_redirects=True)
         assert len(re.findall(r'src="/photo/\d+"', finder.get(f"/reports/{rid}").text)) == 1
+
+
+def test_place_must_come_from_the_list():
+    with TestClient(app) as c:
+        login(c, "place.check@seecs.edu.pk")
+        cs = csrf_of(c)
+        t = now(); fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
+        for bad in ("asdf", "99999"):
+            r = c.post("/report/lost", data={"csrf": cs, "category": "Keys", "title": "house keys", "loc_from": bad,
+                                             "time_from": fmt(t - timedelta(hours=1)), "time_to": fmt(t)})
+            assert r.status_code == 400 and "Pick a place from the list" in r.text and 'value="house keys"' in r.text
