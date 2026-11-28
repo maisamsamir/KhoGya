@@ -163,10 +163,17 @@ def breakdown(f: dict) -> list:
     The ranker combines these non-linearly, so these show the strength of each signal, not exact shares."""
     if not f:
         return []
-    if f.get("has_image_pair"):
-        photo, note = _scale(f["image_sim"], 0.5, 0.95), "photos compared"
-    elif f.get("has_cross"):
-        photo, note = _scale(f["cross_sim"], 0.15, 0.33), "photo vs. description"
+    img = _scale(f["image_sim"], 0.5, 0.95) if f.get("has_image_pair") else None
+    fit = _scale(f["cross_sim"], 0.17, 0.30) if f.get("has_cross") else None
+    if img is not None and fit is not None:
+        # two checks: do the photos look alike, and does the photo show what the other person described
+        photo = (img + fit) / 2
+        note = ("photos alike, but don't fit the description" if img >= 0.7 and fit < 0.5 else
+                "photo doesn't look alike" if img < 0.5 else "photos alike and fit the description")
+    elif img is not None:
+        photo, note = img, "photos compared"
+    elif fit is not None:
+        photo, note = fit, ("photo fits the description" if fit >= 0.5 else "photo doesn't fit the description")
     else:
         photo, note = None, "no photo to compare"
     desc = max(f.get("text_sim", 0.0), f.get("keyword_overlap", 0.0))

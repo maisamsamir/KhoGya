@@ -6,8 +6,10 @@
   <div class="why-row">
     <span class="why-lbl">{{ label }}</span>
     <span class="why-bar">{% if val is not none %}<i style="width:{{ (val * 100)|round|int }}%"></i>{% endif %}</span>
+    <span class="why-pct">{{ ((val * 100)|round|int ~ '%') if val is not none else '–' }}</span>
     <span class="why-note">{{ note }}</span>
   </div>
   {% endfor %}
+  <p class="why-foot">Each bar shows how strongly one clue points to a match. The match % comes from an AI model that weighs the clues together (descriptions count most), so it isn't their average.</p>
 </div>
 {% endif %}
