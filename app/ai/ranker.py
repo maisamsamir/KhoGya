@@ -1,9 +1,15 @@
-"""Random Forest that combines the pair features into a match probability.
+"""Scores a (lost, found) pair in two steps.
 
-Stored as numpy arrays (app/models/ranker.npz, see forest.py). A default model trained on simulated pairs ships with the app
-(scripts/train_ranker.py --synthetic). Retrain it on your real
-evaluation objects with scripts/train_ranker.py --data eval/real.
-If no model file exists, a hand-weighted logistic score is used instead.
+1. How alike are the two items? A Random Forest looks only at the description and photo signals
+   (features.CONTENT_FEATURES) and gives a probability that they're the same item.
+2. Does place and time fit? features.combine() lowers that probability by at most CONTEXT_WEIGHT
+   (20%) when they fit badly. Place and time can break ties between look-alikes, but they can't
+   bury a strong description/photo match or lift a weak one.
+
+The forest is stored as numpy arrays (app/models/ranker.npz, see forest.py). A default model trained on
+simulated pairs ships with the app (scripts/train_ranker.py --synthetic). Retrain it on your real
+evaluation objects with scripts/train_ranker.py --data eval/real --synthetic.
+If no model file exists, a hand-weighted score is used for step 1 instead.
 """
 import logging
 import math
@@ -12,7 +18,7 @@ from functools import lru_cache
 import numpy as np
 
 from ..config import RANKER_PATH
-from .features import FEATURES, vector
+from .features import CONTENT_FEATURES, combine, content_vector
 
 log = logging.getLogger("khogya.ranker")
 
@@ -22,9 +28,9 @@ def _model():
     if RANKER_PATH.exists():
         from .forest import NumpyForest
         m = NumpyForest(RANKER_PATH)
-        if m.features == FEATURES:
+        if m.features == CONTENT_FEATURES:
             return m
-        log.warning("ranker features changed; ignoring %s", RANKER_PATH)
+        log.warning("ranker features changed; ignoring %s (retrain with scripts/train_ranker.py)", RANKER_PATH)
     return None
 
 
@@ -32,28 +38,36 @@ def reload():
     _model.cache_clear()
 
 
-def fallback_score(f: dict) -> float:
+def fallback_content(f: dict) -> float:
+    """Hand-set weights for description and photo, used only when there's no trained model."""
     z = -3.0
     z += 5.0 * f["text_sim"] + 1.5 * f["keyword_overlap"]
     if f["has_image_pair"]:
         z += 6.0 * (f["image_sim"] - 0.6)
     if f["has_cross"]:
         z += 10.0 * (f["cross_sim"] - 0.22)
-    if f["place_known"]:
-        z += 1.5 * math.exp(-f["place_dist_m"] / 200) + 0.5 * f["same_zone"]
-    z -= 0.02 * f["time_gap_h"]
     return 1 / (1 + math.exp(-z))
 
 
-def score_many(feats: list) -> list:
+def fallback_score(f: dict) -> float:
+    return combine(fallback_content(f), f)
+
+
+def content_many(feats: list) -> list:
+    """Step 1 only: the description/photo probability for each pair."""
     if not feats:
         return []
     m = _model()
     if m is None:
-        return [fallback_score(f) for f in feats]
-    X = np.array([vector(f) for f in feats], dtype=np.float32)
+        return [fallback_content(f) for f in feats]
+    X = np.array([content_vector(f) for f in feats], dtype=np.float32)
     return [float(p) for p in m.predict(X)]
 
 
+def score_many(feats: list) -> list:
+    return [combine(p, f) for p, f in zip(content_many(feats), feats)]
+
+
 def model_info() -> str:
-    return "Random Forest" if _model() is not None else "weighted fallback (no trained model)"
+    base = "Random Forest" if _model() is not None else "weighted fallback (no trained model)"
+    return base + " on description + photo, place and time as a soft nudge"

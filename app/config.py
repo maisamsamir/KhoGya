@@ -81,10 +81,15 @@ TEXT_MODEL = os.getenv("TEXT_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 IMAGE_MODEL = os.getenv("IMAGE_MODEL", "sentence-transformers/clip-ViT-B-32")
 RANKER_PATH = Path(os.getenv("RANKER_PATH", str(BASE_DIR / "models" / "ranker.npz")))
 MATCH_THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.35"))  # below this: "no confident match"
+# How much place and time can move a match score. The description and photo decide the score; place and
+# time can lower it by at most this share (0.2 = 20%) and can never lift a poor description/photo match.
+CONTEXT_WEIGHT = float(os.getenv("CONTEXT_WEIGHT", "0.2"))
 TOP_K = 3
 
 # Filters
-MAX_PLACE_DISTANCE_M = float(os.getenv("MAX_PLACE_DISTANCE_M", "900"))
+# 0 = no distance cut-off: items get moved (to a desk, a guard) and owners misremember, so distance is only
+# a soft clue (see CONTEXT_WEIGHT). Set e.g. 1500 to drop items found far across campus.
+MAX_PLACE_DISTANCE_M = float(os.getenv("MAX_PLACE_DISTANCE_M", "0"))
 MAX_DAYS_BETWEEN = int(os.getenv("MAX_DAYS_BETWEEN", "30"))
 MAX_LOST_REPORTS_PER_DAY = int(os.getenv("MAX_LOST_REPORTS_PER_DAY", "5"))
 

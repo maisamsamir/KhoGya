@@ -1,4 +1,5 @@
 """Turns a (lost, found) pair into numbers the ranker can use, plus the hard filters."""
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -6,7 +7,8 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from .. import locations
-from ..config import MAX_DAYS_BETWEEN, MAX_PLACE_DISTANCE_M
+from .. import config
+from ..config import MAX_DAYS_BETWEEN
 
 FEATURES = [
     "text_sim",        # Sentence Transformer cosine of the two descriptions
@@ -21,6 +23,13 @@ FEATURES = [
     "time_gap_h",      # hours between when it was lost and when it was found (0 if overlapping)
     "lost_window_h",   # how unsure the owner is about the time
 ]
+
+# What the Random Forest is trained on: how alike the two items are. Place and time are left out on purpose
+# (see context_fit), so they can't outweigh the description and photo.
+CONTENT_FEATURES = ["text_sim", "keyword_overlap", "image_sim", "has_image_pair", "cross_sim", "has_cross"]
+CONTENT_IDX = [FEATURES.index(k) for k in CONTENT_FEATURES]
+# +1: a higher value can only raise the score, never lower it
+MONOTONIC = {"text_sim": 1, "keyword_overlap": 1, "image_sim": 1, "cross_sim": 1}
 
 STOPWORDS = set("""a an the and or of in on at to for with my i it is was this that near from by
 it's its have has had me left lost found some one black white""".split()) - {"black", "white"}
@@ -64,9 +73,10 @@ def passes_filters(lost: Item, found: Item) -> bool:
         return False
     if found.time_from > lost.time_to + timedelta(days=MAX_DAYS_BETWEEN):
         return False
-    d = locations.place_distance_m(lost.loc_from, lost.loc_to, found.loc_from, found.loc_to)
-    if d is not None and d > MAX_PLACE_DISTANCE_M:
-        return False
+    if config.MAX_PLACE_DISTANCE_M > 0:
+        d = locations.place_distance_m(lost.loc_from, lost.loc_to, found.loc_from, found.loc_to)
+        if d is not None and d > config.MAX_PLACE_DISTANCE_M:
+            return False
     return True
 
 
@@ -111,6 +121,32 @@ def compute(lost: Item, found: Item) -> dict:
 
 def vector(f: dict) -> list:
     return [f[k] for k in FEATURES]
+
+
+def content_vector(f: dict) -> list:
+    return [f[k] for k in CONTENT_FEATURES]
+
+
+def place_fit(f: dict) -> float | None:
+    """1 = same place, about 0.5 at 280 m, about 0.1 at 900 m. None if a place is missing."""
+    return math.exp(-f["place_dist_m"] / 400) if f.get("place_known") else None
+
+
+def time_fit(f: dict) -> float:
+    """1 = found during the lost window, 0.5 two days later, 0.25 six days later."""
+    return 1.0 / (1.0 + f.get("time_gap_h", 0.0) / 48.0)
+
+
+def context_fit(f: dict) -> float:
+    """How well place and time fit, 0-1. An unknown place counts as neutral (0.5)."""
+    p = place_fit(f)
+    return ((0.5 if p is None else p) + time_fit(f)) / 2
+
+
+def combine(content: float, f: dict, weight: float | None = None) -> float:
+    """Final match score: description/photo score, nudged down by at most `weight` when place and time fit badly."""
+    w = config.CONTEXT_WEIGHT if weight is None else weight
+    return content * (1.0 - w + w * context_fit(f))
 
 
 def reasons(f: dict, lost: Item, found: Item) -> list:
@@ -160,7 +196,7 @@ def _scale(x: float, lo: float, hi: float) -> float:
 def breakdown(f: dict) -> list:
     """How well each signal fits, 0–1, for the "Why this match" bars: (label, value or None, note).
 
-    The ranker combines these non-linearly, so these show the strength of each signal, not exact shares."""
+    The match % comes from the description and photo; place and time only nudge it, so these aren't exact shares."""
     if not f:
         return []
     img = _scale(f["image_sim"], 0.5, 0.95) if f.get("has_image_pair") else None
@@ -179,11 +215,11 @@ def breakdown(f: dict) -> list:
     desc = max(f.get("text_sim", 0.0), f.get("keyword_overlap", 0.0))
     if f.get("place_known"):
         d = f["place_dist_m"]
-        place, pnote = 1.0 - _scale(d, 0, 900), ("same place" if d <= 30 else f"about {int(round(d, -1))} m apart")
+        place, pnote = place_fit(f), ("same place" if d <= 30 else f"about {int(round(d, -1))} m apart")
     else:
         place, pnote = None, "place not given"
     gap = f.get("time_gap_h", 0.0)
-    time = 1.0 / (1.0 + gap / 24.0)
+    time = time_fit(f)
     tnote = "same time window" if gap <= 0.01 else (f"{max(1, round(gap))} h later" if gap < 24 else f"{round(gap / 24)} day(s) later")
     return [("Photo", photo, note), ("Description", max(0.0, min(1.0, desc)), "wording compared"),
             ("Place", place, pnote), ("Time", time, tnote)]
