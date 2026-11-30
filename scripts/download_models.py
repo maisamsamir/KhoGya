@@ -4,5 +4,5 @@ from app.config import AI_MODE
 
 if __name__ == "__main__":
     print(f"AI_MODE={AI_MODE}: downloading models ...")
-    embeddings.warmup()
+    embeddings.download_models()
     print("models ready")

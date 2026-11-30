@@ -25,8 +25,11 @@ def index_text(report: Report):
 
 
 def add_photos(report: Report, photo_blobs: list):
-    for data, ctype, key in photo_blobs:
-        report.photos.append(Photo(storage_key=key, content_type=ctype, emb=vec_to_bytes(embeddings.embed_image(data))))
+    if not photo_blobs:
+        return
+    with embeddings.holding_photo_model():
+        for data, ctype, key in photo_blobs:
+            report.photos.append(Photo(storage_key=key, content_type=ctype, emb=vec_to_bytes(embeddings.embed_image(data))))
 
 
 def notify(db, user_id: int, text: str, link: str, email: str | None = None):
