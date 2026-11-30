@@ -32,6 +32,18 @@ which fit in that memory. Database and photos live on Supabase, emails go throug
 Free services sleep after 15 minutes without visitors; the next visit wakes them in about a minute.
 Before a demo, open the site a couple of minutes early.
 
+### If the Blueprint asks for a card
+Create the service by hand instead (free, no card): New → **Web Service** → pick the repo, then:
+- Language: **Python 3**, Branch: `main`, Region: Singapore, Root Directory: leave empty
+- Build Command: `pip install -r requirements.txt && python -m scripts.download_models`
+- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'`
+- Instance Type: **Free**
+- Environment Variables: the ones in step 2 above, plus these fixed ones:
+  `PYTHON_VERSION=3.13.5`, `HF_HOME=/opt/render/project/src/.hf-cache`, `AI_MODE=onnx`,
+  `STORAGE_BACKEND=supabase`, `EMAIL_BACKEND=brevo`, `EMAIL_FROM_NAME=Khogya`,
+  `ALLOWED_EMAIL_DOMAINS=nust.edu.pk,seecs.edu.pk`, and `SECRET_KEY` (click **Generate**)
+- Advanced → Health Check Path: `/healthz`
+
 ## Other hosts
 The `Dockerfile` runs the same app on any container host (Google Cloud Run, Koyeb, a VPS).
 Set the same environment variables; see `.env.example`.
