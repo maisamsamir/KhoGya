@@ -8,6 +8,7 @@ light mode: hashed character n-grams for text and a colour/shape thumbnail for p
             No downloads, used for tests and very small machines.
 Every vector is L2-normalised, so a dot product is the cosine similarity.
 """
+import contextlib
 import hashlib
 import io
 import logging
@@ -41,12 +42,30 @@ def _get(name):
 
 
 def warmup():
+    """Server start: load the small text model so the first report isn't slow."""
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        onnx_backend.warmup()
+    elif AI_MODE == "full":
+        _get("text")
+        _get("clip")
+
+
+def holding_photo_model():
+    """Use around several embed_image calls so the photo model loads once, not per photo."""
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        return onnx_backend.hold("clip_vision")
+    return contextlib.nullcontext()
+
+
+def download_models():
+    """Build time: fetch every model file so the server never downloads at run time."""
     if AI_MODE == "onnx":
         from . import onnx_backend
         onnx_backend.download_all()
     elif AI_MODE == "full":
-        _get("text")
-        _get("clip")
+        warmup()
 
 
 # ---------- light mode helpers ----------
@@ -96,6 +115,7 @@ def embed_clip_text(text: str):
 
 def load_image(data: bytes) -> Image.Image:
     img = Image.open(io.BytesIO(data))
+    img.draft("RGB", (1024, 1024))  # big phone JPEGs: decode at reduced size, far less memory
     img = ImageOps.exif_transpose(img)
     return img.convert("RGB")
 

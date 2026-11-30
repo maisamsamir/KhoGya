@@ -166,6 +166,8 @@ def load(folder) -> tuple[list, list]:
     rows = read_rows(folder)
     lost, found = [], []
     print(f"embedding {len(rows)} reports ...")
+    from app.ai import onnx_backend
+    onnx_backend.KEEP.update({"clip_text", "clip_vision"})  # a laptop has the RAM; much faster
     for row in rows:
         lf, lt = parse_place(row.get("place"))
         text = f"{row['category']}. {row['title']}. {row.get('description', '')}"
