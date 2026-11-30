@@ -1,5 +1,8 @@
 """Train the Random Forest ranker and save it to app/models/ranker.npz.
 
+The forest learns only from the description and photo signals (features.CONTENT_FEATURES).
+Place and time are applied afterwards as a small nudge (CONTEXT_WEIGHT), not learned.
+
     python -m scripts.train_ranker --synthetic           # default model (no real data yet)
     python -m scripts.train_ranker --data eval/real      # your 40-60 real objects
     python -m scripts.train_ranker --data eval/real --synthetic   # both, real data weighted higher
@@ -10,13 +13,21 @@ from pathlib import Path
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
-from app.ai.features import FEATURES
+from app.ai.features import CONTENT_FEATURES, CONTENT_IDX, MONOTONIC
 from app.config import RANKER_PATH
 
 
 def make_model():
-    return RandomForestClassifier(n_estimators=300, max_depth=8, min_samples_leaf=3,
-                                  class_weight="balanced_subsample", random_state=0, n_jobs=-1)
+    """Forest over CONTENT_FEATURES. Fit it on content(X). Similarity features are monotonic:
+    more similar can never mean a lower score."""
+    return RandomForestClassifier(n_estimators=200, max_depth=6, min_samples_leaf=5,
+                                  class_weight="balanced_subsample", random_state=0, n_jobs=-1,
+                                  monotonic_cst=[MONOTONIC.get(k, 0) for k in CONTENT_FEATURES])
+
+
+def content(X):
+    """Keep only the description/photo columns of a full feature matrix."""
+    return X[:, CONTENT_IDX]
 
 
 def main():
@@ -39,12 +50,13 @@ def main():
     if not Xs:
         ap.error("give --data and/or --synthetic")
     X, y, w = np.vstack(Xs), np.concatenate(ys), np.concatenate(ws)
-    m = make_model().fit(X, y, sample_weight=w)
+    m = make_model().fit(content(X), y, sample_weight=w)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     from app.ai.forest import export
-    export(m, FEATURES, a.out)
+    export(m, CONTENT_FEATURES, a.out)
     print(f"saved {a.out}  ({len(y)} pairs)")
-    for name, imp in sorted(zip(FEATURES, m.feature_importances_), key=lambda t: -t[1]):
+    print("what the forest relies on (place and time are a fixed small nudge, not learned):")
+    for name, imp in sorted(zip(CONTENT_FEATURES, m.feature_importances_), key=lambda t: -t[1]):
         print(f"  {name:16s} {imp:.3f}")
 
 

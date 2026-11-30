@@ -48,4 +48,8 @@ python -m scripts.train_ranker --data eval/real --synthetic
 ```
 Then set `MATCH_THRESHOLD` to the value the sweep suggests and redeploy.
 
+The results also include a **place/time weight sweep**: top-3 accuracy when place and time count 0%, 10%,
+20%, 30% or 50%. If a different weight clearly wins on your data, set `CONTEXT_WEIGHT` to it (an environment
+variable on Render, no code change).
+
 `eval/sample/` is a small made-up, text-only set to check the scripts work. Its numbers mean nothing.

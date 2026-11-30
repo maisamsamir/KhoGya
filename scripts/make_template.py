@@ -96,10 +96,10 @@ def build(n_objects: int, out: Path):
     ins = wb.create_sheet("Instructions", 0)
     ins.column_dimensions["A"].width = 110
     text = [
-        ("Khogya evaluation data: how to fill this in", "h"),
+        ("Khogya training and evaluation data: how to fill this in", "h"),
         ("", ""),
         ("What we're measuring", "b"),
-        ("We test whether Khogya puts the right found item in its top 3 for each lost report, compared with plain keyword search.", ""),
+        ("This one file does two jobs: it TRAINS the matching AI, and it TESTS it. We test whether Khogya puts the right found item in its top 3 for each lost report, compared with plain keyword search.", ""),
         ("For that we need about 40–60 real objects, each reported twice: once as LOST by the owner and once as FOUND by someone else.", ""),
         ("", ""),
         ("Who writes which row", "b"),
@@ -129,11 +129,20 @@ def build(n_objects: int, out: Path):
         ("• Save as JPG or PNG. On iPhone: Settings → Camera → Formats → Most Compatible (HEIC photos can't be read).", ""),
         ("• Put all photos in one folder called photos. If the extension differs (.jpeg, .png) that's fine; the name before the dot must match.", ""),
         ("", ""),
+        ("How the AI learns from this file", "b"),
+        ("• Every LOST row is paired with every FOUND row. A pair with the same object_id is a 'yes, same item' example; every other pair is a 'no' example.", ""),
+        ("  So 50 objects give the AI about 50 'yes' examples and over 2,000 'no' examples. The look-alikes are the most useful 'no' examples.", ""),
+        ("• The AI learns how much the description and photo similarity should count. Place and time only nudge the score, so it learns nothing wrong from them.", ""),
+        ("• Be realistic, not tidy: real found items aren't always where they were lost (moved to a desk, handed to a guard), and owners misremember times.", ""),
+        ("  Write what really happened. Put some look-alikes in the SAME place on the SAME day, so the AI must tell them apart by description and photo.", ""),
+        ("• Write descriptions the way students really type: short, a bit vague, sometimes with spelling mistakes. Don't write both rows in the same words.", ""),
+        ("", ""),
         ("When you're done", "b"),
         ("Send the filled-in file and the photos folder. They go in the repo as eval/real/reports.xlsx and eval/real/photos/, then:", ""),
         ("   python -m scripts.check_data --data eval/real       (lists any problems row by row)", "m"),
         ("   python -m scripts.evaluate --data eval/real          (results table: Khogya vs keyword search)", "m"),
         ("   python -m scripts.train_ranker --data eval/real --synthetic   (retrains the AI on your data)", "m"),
+        ("Already filled in the older evaluation template? It has the same columns, so it works as it is.", ""),
         ("", ""),
         ("The 'Places & categories' sheet lists every place (with its short name and campus zone) and every category.", ""),
     ]

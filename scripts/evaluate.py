@@ -16,10 +16,10 @@ from pathlib import Path
 import numpy as np
 
 from app.ai import features
-from app.ai.ranker import fallback_score
-from app.config import AI_MODE, MATCH_THRESHOLD, TOP_K
+from app.ai.ranker import fallback_content
+from app.config import AI_MODE, CONTEXT_WEIGHT, MATCH_THRESHOLD, TOP_K
 from scripts.dataset import X_y, build_pairs, load
-from scripts.train_ranker import make_model
+from scripts.train_ranker import content, make_model
 
 
 def keyword_baseline(lost, found):
@@ -63,10 +63,10 @@ def cv_scores(pairs, n_lost, folds=5, synthetic=False, seed=0):
             Xtr, ytr = np.vstack([Xtr, syn[0]]), np.concatenate([ytr, syn[1]])
             w = np.concatenate([w * 5, np.ones(len(syn[1]))])
         if len(set(ytr)) < 2:
-            out[test] = [fallback_score(p[2]) for p, t in zip(pairs, test) if t]
+            out[test] = [fallback_content(p[2]) for p, t in zip(pairs, test) if t]
             continue
-        m = make_model().fit(Xtr, ytr, sample_weight=w)
-        out[test] = m.predict_proba(X[test])[:, 1]
+        m = make_model().fit(content(Xtr), ytr, sample_weight=w)
+        out[test] = m.predict_proba(content(X[test]))[:, 1]
     return out
 
 
@@ -84,10 +84,15 @@ def holdout_scores(pairs, lost, test_frac=0.3, synthetic=False, seed=0):
         Xtr, ytr, w = np.vstack([Xtr, sx]), np.concatenate([ytr, sy]), np.concatenate([w * 5, np.ones(len(sy))])
     out = np.zeros(len(pairs))
     if len(set(ytr)) < 2:
-        out[test] = [fallback_score(p[2]) for p, t in zip(pairs, test) if t]
+        out[test] = [fallback_content(p[2]) for p, t in zip(pairs, test) if t]
     else:
-        out[test] = make_model().fit(Xtr, ytr, sample_weight=w).predict_proba(X[test])[:, 1]
+        out[test] = make_model().fit(content(Xtr), ytr, sample_weight=w).predict_proba(content(X[test]))[:, 1]
     return out, test_idx
+
+
+def with_context(pairs, content_scores, weight=None):
+    """Final scores: the description/photo probability nudged by place and time (features.combine)."""
+    return [features.combine(c, p[2], weight) for p, c in zip(pairs, content_scores)]
 
 
 def metrics(lost, found, ranked, threshold=None, only=None):
@@ -134,13 +139,16 @@ def main():
     if any(p[2]["has_image_pair"] or p[2]["has_cross"] for p in pairs):
         sc = [p[2]["image_sim"] if p[2]["has_image_pair"] else p[2]["cross_sim"] for p in pairs]
         results["Photo (CLIP) only"] = metrics(lost, found, rank_with(pairs, sc))
-    results["Khogya: filters + weighted score"] = metrics(lost, found, rank_with(pairs, [fallback_score(p[2]) for p in pairs]))
-    rf = cv_scores(pairs, len(lost), synthetic=a.with_synthetic)
+    results["Khogya: filters + weighted score"] = metrics(
+        lost, found, rank_with(pairs, with_context(pairs, [fallback_content(p[2]) for p in pairs])))
+    rf_content = cv_scores(pairs, len(lost), synthetic=a.with_synthetic)
+    rf = with_context(pairs, rf_content)
     results["Khogya: filters + Random Forest"] = metrics(lost, found, rank_with(pairs, rf))
     results[f"Khogya as shown to users (RF, >= {MATCH_THRESHOLD:.0%})"] = metrics(lost, found, rank_with(pairs, rf), MATCH_THRESHOLD)
 
     # 70/30 held-out check: the model never sees the 30% it is scored on
     ho, test_idx = holdout_scores(pairs, lost, synthetic=a.with_synthetic)
+    ho = with_context(pairs, ho)
     test_pairs = [(p, sc) for p, sc in zip(pairs, ho) if p[0] in test_idx]
     holdout = {
         "Keyword search (baseline)": metrics(lost, found, keyword_baseline(lost, found), only=test_idx),
@@ -155,6 +163,10 @@ def main():
     for th in np.arange(0.1, 0.91, 0.05):
         m = metrics(lost, found, rank_with(pairs, rf), th)
         sweep[round(float(th), 2)] = m
+
+    # how much should place and time count? 0 = ignore them, 0.5 = can halve a score
+    context_sweep = {w: metrics(lost, found, rank_with(pairs, with_context(pairs, rf_content, w)), MATCH_THRESHOLD)
+                     for w in (0.0, 0.1, 0.2, 0.3, 0.5)}
 
     lines = [f"# Khogya evaluation ({datetime.now():%Y-%m-%d %H:%M})", "",
              f"- Data: `{a.data}`: {len(lost)} lost reports, {len(found)} found reports, AI mode `{AI_MODE}`",
@@ -173,10 +185,16 @@ def main():
     lines += ["", "Threshold sweep (RF, as shown to users):", "", "| Threshold | Top-3 | 'No match' correct |", "|---|---|---|"]
     for th, m in sweep.items():
         lines.append(f"| {th:.2f} | {m['top3']:.0%} | {m.get('no_match_correct', float('nan')):.0%} |")
+    lines += ["", f"Place/time weight sweep (CONTEXT_WEIGHT, now {CONTEXT_WEIGHT}; 0 = place and time ignored):", "",
+              "| Weight | Top-1 | Top-3 | 'No match' correct |", "|---|---|---|---|"]
+    for w, m in context_sweep.items():
+        nm = f"{m['no_match_correct']:.0%}" if "no_match_correct" in m else "n/a"
+        lines.append(f"| {w:.1f} | {m['top1']:.0%} | {m['top3']:.0%} | {nm} |")
     report = "\n".join(lines)
     print(report)
     Path(a.data, "results.md").write_text(report + "\n")
-    Path(a.data, "results.json").write_text(json.dumps({"results": results, "holdout": holdout, "sweep": sweep}, indent=1))
+    Path(a.data, "results.json").write_text(json.dumps({"results": results, "holdout": holdout, "sweep": sweep,
+                                                                  "context_sweep": context_sweep}, indent=1))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import locations, matching
+from app import config, locations, matching
 from app.db import Report, SessionLocal, now
 from app.main import app
 from tests.test_flow import csrf_of, login, png
@@ -73,12 +73,13 @@ def test_expire_and_renew():
             assert r.status == "open" and r.renewed_at and matching.expire_old(db) == 0
 
 
-def test_edit_report_rematches():
+def test_edit_report_rematches(monkeypatch):
+    monkeypatch.setattr(config, "MAX_PLACE_DISTANCE_M", 900.0)  # the optional distance cut-off, off by default
     with TestClient(app) as owner, TestClient(app) as finder:
         login(owner, "edit.owner@nust.edu.pk"); login(finder, "edit.finder@nust.edu.pk")
         _found(finder, "grey Pixel phone", place="SMME")
         lid, page = _lost(owner, "grey Pixel phone", place="SCME", hours=2)
-        assert "grey Pixel phone" not in page.text.split("Top matches")[1]  # too far away, filtered
+        assert "grey Pixel phone" not in page.text.split("Top matches")[1]  # too far away, filtered by the cut-off
         form = owner.get(f"/reports/{lid}/edit").text
         assert "Edit lost report" in form and 'value="grey Pixel phone"' in form
         t = now()
@@ -114,3 +115,35 @@ def test_migration_adds_columns(tmp_path):
         dbm.engine = old
     cols = {c["name"] for c in inspect(eng).get_columns("reports")}
     assert {"renewed_at", "closed_at"} <= cols
+
+
+def _pair(**kw):
+    f = dict(text_sim=0.85, keyword_overlap=0.7, image_sim=0.0, has_image_pair=0.0, cross_sim=0.30, has_cross=1.0,
+             place_dist_m=10.0, place_known=1.0, same_zone=1.0, time_gap_h=1.0, lost_window_h=4.0)
+    f.update(kw)
+    return f
+
+
+def test_place_and_time_only_nudge_the_score():
+    from app.ai import ranker
+    near, far = ranker.score_many([_pair(), _pair(place_dist_m=2000.0, same_zone=0.0, time_gap_h=24 * 20)])
+    assert far < near  # place and time still break ties between look-alikes
+    assert far >= near * (1 - config.CONTEXT_WEIGHT) - 1e-9  # but can lower a score by at most CONTEXT_WEIGHT
+    assert far >= config.MATCH_THRESHOLD  # a strong description match found far away and late is still shown
+    weak = ranker.score_many([_pair(text_sim=0.3, keyword_overlap=0.0, cross_sim=0.2)])[0]
+    assert weak < config.MATCH_THRESHOLD  # same place and time can't lift a weak description match
+
+
+def test_more_similar_never_scores_lower():
+    from app.ai import ranker
+    sims = [0.3, 0.5, 0.7, 0.9]
+    scores = ranker.score_many([_pair(text_sim=s) for s in sims])
+    assert scores == sorted(scores)
+
+
+def test_far_place_is_not_filtered_by_default():
+    from app.ai.features import Item, passes_filters
+    t = now()
+    a = Item("Phone", "grey pixel", locations.find("SCME").id, None, t - timedelta(hours=3), t - timedelta(hours=2))
+    b = Item("Phone", "grey pixel", locations.find("SMME").id, None, t - timedelta(hours=1), t)
+    assert config.MAX_PLACE_DISTANCE_M == 0 and passes_filters(a, b)
