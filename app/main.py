@@ -16,7 +16,7 @@ from PIL import Image
 from sqlalchemy import func, select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, config, locations, mailer, matching, storage
+from . import auth, config, locations, mailer, matching, security, storage
 from .ai import embeddings
 from .db import LogEntry, Match, Notification, Photo, Report, SessionLocal, SupportTicket, User, init_db, now
 
@@ -57,6 +57,8 @@ app.add_middleware(
     same_site="lax", https_only=config.COOKIE_SECURE,
     max_age=60 * 60 * 24 * 30,
 )
+# Added last so it wraps everything: every response gets the security headers
+app.add_middleware(security.SecurityHeadersMiddleware)
 app.mount("/static", StaticFiles(directory=config.BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=config.BASE_DIR / "templates")
 templates.env.globals.update(
@@ -117,6 +119,32 @@ async def check_csrf(request: Request):
     form = await request.form()
     if not secrets.compare_digest(str(form.get("csrf", "")), request.session.get("csrf", "-")):
         raise HTTPException(400, "Your session expired. Go back, reload the page and try again.")
+
+
+async def login_guard(request: Request):
+    """Sign-in forms: refuse an address that has failed too often, and count a bad or missing
+    form token as a failed attempt (so scripted guessing without the form is limited too)."""
+    ip = security.client_ip(request)
+    wait = security.ip_limiter.retry_after(ip)
+    if wait:
+        raise security.TooManyAttempts(wait, request.url.path)
+    try:
+        await check_csrf(request)
+    except HTTPException:
+        security.ip_limiter.fail(ip)
+        raise
+
+
+@app.exception_handler(security.TooManyAttempts)
+async def _too_many(request: Request, exc: security.TooManyAttempts):
+    log.warning("sign-in throttled: %s %s for %ss", security.client_ip(request), exc.path, exc.retry_after)
+    flash(request, f"Too many sign-in attempts. Try again in {security.wait_text(exc.retry_after)}, "
+                   "or sign in with a code.", "err")
+    with SessionLocal() as db:
+        resp = render(request, "login.html", db, next="/", email="")
+    resp.status_code = 429
+    resp.headers["Retry-After"] = str(exc.retry_after)
+    return resp
 
 
 def flash(request: Request, msg: str, kind: str = "ok"):
@@ -208,11 +236,17 @@ def login_page(request: Request, next: str = "/", db=Depends(get_db)):
     return render(request, "login.html", db, next=_safe_next(next), email=request.session.pop("last_email", ""))
 
 
-@app.post("/login", dependencies=[Depends(check_csrf)])
+@app.post("/login", dependencies=[Depends(login_guard)])
 def login_password(request: Request, email: str = Form(...), password: str = Form(""), next: str = Form("/"),
                    db=Depends(get_db)):
+    account = "pw:" + email.strip().lower()[:200]
+    wait = security.account_limiter.retry_after(account)
+    if wait:
+        raise security.TooManyAttempts(wait, "/login")
     user, err = auth.password_login(db, email, password)
     if err:
+        security.ip_limiter.fail(security.client_ip(request))
+        security.account_limiter.fail(account)
         flash(request, err, "err")
         request.session["last_email"] = email.strip()[:200]
         return back(f"/login?next={_safe_next(next)}")
@@ -231,17 +265,19 @@ def code_page(request: Request, next: str = "/", db=Depends(get_db)):
                   domains=config.ALLOWED_EMAIL_DOMAINS, email=request.session.pop("last_email", ""))
 
 
-@app.post("/login/code", dependencies=[Depends(check_csrf)])
+@app.post("/login/code", dependencies=[Depends(login_guard)])
 def code_start(request: Request, email: str = Form(...), next: str = Form("/"), mode: str = Form("code"),
                db=Depends(get_db)):
     email = email.strip().lower()
     src = "/signup" if mode == "signup" else "/login/code"
     request.session["last_email"] = email[:200]
     if not auth.email_allowed(email):
+        security.ip_limiter.fail(security.client_ip(request))
         flash(request, "Please use your NUST email address (" + ", ".join("@" + d for d in config.ALLOWED_EMAIL_DOMAINS) + ").", "err")
         return back(src)
     code = auth.start_login(db, email)
     if code is None:
+        security.ip_limiter.fail(security.client_ip(request))
         flash(request, "Too many codes requested. Wait 15 minutes and try again.", "err")
         return back(src)
     request.session.pop("last_email", None)
@@ -259,11 +295,12 @@ def verify_page(request: Request, db=Depends(get_db)):
     return render(request, "verify.html", db, email=request.session["pending_email"])
 
 
-@app.post("/login/verify", dependencies=[Depends(check_csrf)])
+@app.post("/login/verify", dependencies=[Depends(login_guard)])
 def verify(request: Request, code: str = Form(...), db=Depends(get_db)):
     email = request.session.get("pending_email")
     user = auth.verify_login(db, email, code) if email else None
     if not user:
+        security.ip_limiter.fail(security.client_ip(request))
         flash(request, "That code is wrong or expired.", "err")
         return back("/login/verify")
     return _start_session(request, user, _safe_next(request.session.pop("next", "/")))

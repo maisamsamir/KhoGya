@@ -47,3 +47,18 @@ Create the service by hand instead (free, no card): New → **Web Service** → 
 ## Other hosts
 The `Dockerfile` runs the same app on any container host (Google Cloud Run, Koyeb, a VPS).
 Set the same environment variables; see `.env.example`.
+
+## Security hardening
+
+- Every response carries a Content-Security-Policy (only this site's own files; no inline
+  scripts), `X-Frame-Options: DENY` plus `frame-ancestors 'none'`, `nosniff`, Referrer-Policy,
+  Permissions-Policy and, over https, HSTS. See `app/security.py`. Keep scripts in
+  `app/static/*.js` files: an inline `<script>` or `onclick=` will be blocked by the browser.
+- Sign-in brute-force protection: after 5 wrong passwords for one email (whether or not the
+  account exists) that email is blocked for 15 minutes; after 20 failed sign-in attempts from one
+  address it is blocked for 30 s, doubling to 15 minutes. Blocked attempts get HTTP 429 with
+  `Retry-After`. "Sign in with a code" still works for a locked account. Counters are in memory and
+  reset on restart; the database lock (15 minutes after 5 wrong passwords) persists.
+- The visitor's address is read from `CF-Connecting-IP` / `True-Client-IP` (set by Cloudflare in
+  front of Render), not from `X-Forwarded-For`, which visitors can fake. Override with
+  `CLIENT_IP_HEADERS`; tune with `LOGIN_IP_FREE` and `LOGIN_ACCOUNT_FREE`.

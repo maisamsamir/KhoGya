@@ -61,7 +61,8 @@ def test_lockout_after_wrong_passwords():
             c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": "bad-password-0"})
         r = c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": PASSWORD},
                    follow_redirects=True)
-        assert "Too many wrong passwords" in r.text
+        assert r.status_code == 429 and "Too many sign-in attempts" in r.text
+        assert int(r.headers["Retry-After"]) > 0
 
 
 def test_students_dont_see_global_numbers_and_admin_is_separate():
