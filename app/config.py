@@ -47,7 +47,7 @@ COOKIE_SECURE = _bool("COOKIE_SECURE", SITE_URL.startswith("https"))
 CLIENT_IP_HEADERS = [h.strip().lower() for h in os.getenv("CLIENT_IP_HEADERS", "cf-connecting-ip,true-client-ip").split(",") if h.strip()]
 # Sign-in brute-force protection: failures allowed before slowing down (see app/security.py)
 LOGIN_IP_FREE = int(os.getenv("LOGIN_IP_FREE", "20"))
-LOGIN_ACCOUNT_FREE = int(os.getenv("LOGIN_ACCOUNT_FREE", "5"))
+LOGIN_ACCOUNT_FREE = int(os.getenv("LOGIN_ACCOUNT_FREE", "3"))
 
 # Sign-in: only these email domains (and their subdomains) may sign in
 ALLOWED_EMAIL_DOMAINS = [

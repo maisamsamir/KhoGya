@@ -54,11 +54,12 @@ Set the same environment variables; see `.env.example`.
   scripts), `X-Frame-Options: DENY` plus `frame-ancestors 'none'`, `nosniff`, Referrer-Policy,
   Permissions-Policy and, over https, HSTS. See `app/security.py`. Keep scripts in
   `app/static/*.js` files: an inline `<script>` or `onclick=` will be blocked by the browser.
-- Sign-in brute-force protection: after 5 wrong passwords for one email (whether or not the
-  account exists) that email is blocked for 15 minutes; after 20 failed sign-in attempts from one
-  address it is blocked for 30 s, doubling to 15 minutes. Blocked attempts get HTTP 429 with
-  `Retry-After`. "Sign in with a code" still works for a locked account. Counters are in memory and
-  reset on restart; the database lock (15 minutes after 5 wrong passwords) persists.
+- Sign-in brute-force protection: after 3 wrong passwords in a row for one email (whether or not
+  the account exists) the password stops working and the person is sent to "Sign in with a code"
+  (HTTP 429). Signing in with the emailed code makes the password work again. After 20 failed
+  sign-in attempts from one address, that address is blocked for 30 s, doubling to 15 minutes
+  (HTTP 429 with `Retry-After`). The per-account count is kept in the database; the per-address
+  one is in memory and resets on restart.
 - The visitor's address is read from `CF-Connecting-IP` / `True-Client-IP` (set by Cloudflare in
   front of Render), not from `X-Forwarded-For`, which visitors can fake. Override with
   `CLIENT_IP_HEADERS`; tune with `LOGIN_IP_FREE` and `LOGIN_ACCOUNT_FREE`.
