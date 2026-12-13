@@ -239,18 +239,33 @@ def login_page(request: Request, next: str = "/", db=Depends(get_db)):
 @app.post("/login", dependencies=[Depends(login_guard)])
 def login_password(request: Request, email: str = Form(...), password: str = Form(""), next: str = Form("/"),
                    db=Depends(get_db)):
-    account = "pw:" + email.strip().lower()[:200]
-    wait = security.account_limiter.retry_after(account)
-    if wait:
-        raise security.TooManyAttempts(wait, "/login")
+    email = email.strip().lower()[:200]
+    account = "pw:" + email
+    if security.account_limiter.retry_after(account):
+        return _needs_code(request, db, email, next)
     user, err = auth.password_login(db, email, password)
     if err:
         security.ip_limiter.fail(security.client_ip(request))
-        security.account_limiter.fail(account)
+        if security.account_limiter.fail(account):  # same for emails with and without an account
+            err = auth.NEEDS_CODE
+        if err == auth.NEEDS_CODE:
+            return _needs_code(request, db, email, next)
         flash(request, err, "err")
-        request.session["last_email"] = email.strip()[:200]
+        request.session["last_email"] = email
         return back(f"/login?next={_safe_next(next)}")
+    security.account_limiter.success(account)
     return _start_session(request, user, _safe_next(next))
+
+
+def _needs_code(request: Request, db, email: str, next: str):
+    """After 3 wrong passwords: the password no longer works, so show the emailed-code sign-in
+    (email filled in) with 429 so scripts can see they've been stopped."""
+    flash(request, "Too many wrong passwords. For your safety, sign in with a code we email you. "
+                   "You can set a new password afterwards in your profile.", "err")
+    resp = render(request, "code_start.html", db, mode="code", next=_safe_next(next),
+                  domains=config.ALLOWED_EMAIL_DOMAINS, email=email)
+    resp.status_code = 429
+    return resp
 
 
 @app.get("/signup", response_class=HTMLResponse)
@@ -303,6 +318,7 @@ def verify(request: Request, code: str = Form(...), db=Depends(get_db)):
         security.ip_limiter.fail(security.client_ip(request))
         flash(request, "That code is wrong or expired.", "err")
         return back("/login/verify")
+    security.account_limiter.success("pw:" + user.email)  # the password works again
     return _start_session(request, user, _safe_next(request.session.pop("next", "/")))
 
 

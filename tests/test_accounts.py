@@ -53,16 +53,24 @@ def test_signup_requires_profile_then_password_login():
         assert "Hey, New Student!" in r.text
 
 
-def test_lockout_after_wrong_passwords():
+def test_three_wrong_passwords_then_code_only():
     with TestClient(app) as c:
         login(c, "locked.out@nust.edu.pk")
+    with TestClient(app, follow_redirects=False) as c:
+        for _ in range(2):
+            assert c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": "bad-password-0"}).status_code == 303
+        r = c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": "bad-password-0"})
+        assert r.status_code == 429 and "sign in with a code" in r.text and 'action="/login/code"' in r.text
+        assert 'value="locked.out@nust.edu.pk"' in r.text
+        # the right password no longer works ...
+        r = c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": PASSWORD})
+        assert r.status_code == 429
+    # ... until they sign in with an emailed code
     with TestClient(app) as c:
-        for _ in range(5):
-            c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": "bad-password-0"})
-        r = c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": PASSWORD},
-                   follow_redirects=True)
-        assert r.status_code == 429 and "Too many sign-in attempts" in r.text
-        assert int(r.headers["Retry-After"]) > 0
+        login(c, "locked.out@nust.edu.pk")
+    with TestClient(app, follow_redirects=False) as c:
+        r = c.post("/login", data={"csrf": _csrf(c), "email": "locked.out@nust.edu.pk", "password": PASSWORD})
+        assert r.status_code == 303 and not r.headers["location"].startswith("/login")
 
 
 def test_students_dont_see_global_numbers_and_admin_is_separate():

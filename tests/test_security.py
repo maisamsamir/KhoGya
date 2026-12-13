@@ -38,10 +38,10 @@ def test_no_inline_scripts_in_templates():
 def test_unknown_account_is_throttled_like_a_real_one():
     with TestClient(app, follow_redirects=False) as c:
         codes = []
-        for _ in range(7):
+        for _ in range(5):
             codes.append(c.post("/login", data={"csrf": _csrf(c), "email": "nobody.here@nust.edu.pk",
                                                 "password": "guess-123"}).status_code)
-        assert codes[:5] == [303] * 5 and codes[5:] == [429, 429]
+        assert codes == [303, 303, 429, 429, 429]  # same as a real account: code sign-in only
 
 
 def test_password_guessing_from_one_address_backs_off():
@@ -89,7 +89,7 @@ def test_right_password_still_works_after_a_few_mistakes():
     with TestClient(app, follow_redirects=False) as c:
         login(c, "few.mistakes@nust.edu.pk")
     with TestClient(app, follow_redirects=False) as c:
-        for _ in range(3):
+        for _ in range(2):
             c.post("/login", data={"csrf": _csrf(c), "email": "few.mistakes@nust.edu.pk", "password": "wrong-pass-1"})
         r = c.post("/login", data={"csrf": _csrf(c), "email": "few.mistakes@nust.edu.pk", "password": PASSWORD})
         assert r.status_code == 303 and not r.headers["location"].startswith("/login")

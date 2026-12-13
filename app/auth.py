@@ -75,8 +75,8 @@ def is_admin(user) -> bool:
 # ------------------------------------------------------------------ passwords
 _SCRYPT = dict(n=2**14, r=8, p=1, dklen=32)
 MIN_PASSWORD = 8
-MAX_FAILS = 5
-LOCK_MINUTES = 15
+MAX_FAILS = 3  # wrong passwords in a row before the account must sign in with an emailed code
+NEEDS_CODE = "needs-code"
 
 
 def hash_password(pw: str) -> str:
@@ -104,20 +104,20 @@ def password_problem(pw: str, confirm: str) -> str | None:
 
 
 def password_login(db, email: str, pw: str) -> tuple[User | None, str | None]:
-    """Returns (user, error). Locks the account for 15 minutes after 5 wrong passwords."""
+    """Returns (user, error). After 3 wrong passwords in a row the password stops working until
+    the person signs in with an emailed code (verify_login clears the count); error is NEEDS_CODE."""
     email = (email or "").strip().lower()
     user = db.scalars(select(User).where(User.email == email)).first()
     if not user or not user.password_hash:
         check_password(pw, hash_password("x"))  # same timing whether or not the account exists
         return None, "Wrong email or password. New here, or never set a password? Use \"Sign in with a code\"."
-    if user.locked_until and user.locked_until > now():
-        return None, "Too many wrong passwords. Try again in 15 minutes, or sign in with a code."
+    if (user.failed_logins or 0) >= MAX_FAILS or (user.locked_until and user.locked_until > now()):
+        check_password(pw, hash_password("x"))
+        return None, NEEDS_CODE
     if not check_password(pw, user.password_hash):
         user.failed_logins = (user.failed_logins or 0) + 1
-        if user.failed_logins >= MAX_FAILS:
-            user.locked_until, user.failed_logins = now() + timedelta(minutes=LOCK_MINUTES), 0
         db.commit()
-        return None, "Wrong email or password."
+        return None, NEEDS_CODE if user.failed_logins >= MAX_FAILS else "Wrong email or password."
     user.failed_logins, user.locked_until, user.last_login = 0, None, now()
     db.commit()
     return user, None

@@ -137,9 +137,10 @@ class Limiter:
 # Per address: generous, because a whole hostel or the campus Wi-Fi can share one address.
 # After 20 failures: blocked 30 s, then 1 min, 2 min ... up to 15 min per further failure.
 ip_limiter = Limiter(free=config.LOGIN_IP_FREE, base=30, cap=900, window=3600)
-# Per account (any email typed, whether or not the account exists, so the answer doesn't reveal
-# which emails have accounts): after 5 failures, blocked for 15 minutes.
-account_limiter = Limiter(free=config.LOGIN_ACCOUNT_FREE, base=900, cap=900, window=3600)
+# Per account, for emails without a password account, so they behave like real accounts (which are
+# switched to code-only sign-in in the database after 3 wrong passwords, see auth.password_login):
+# after 3 failures the password form is refused for a day.
+account_limiter = Limiter(free=config.LOGIN_ACCOUNT_FREE, base=86400, cap=86400, window=86400)
 
 
 class TooManyAttempts(Exception):
