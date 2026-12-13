@@ -16,7 +16,10 @@
 {%- endmacro %}
 {% block content %}
 {% set new = notes|rejectattr('read')|list %}{% set old = notes|selectattr('read')|list %}
-<div class="row-between nhead"><h1>Notifications</h1>{% if new %}<span class="pill action">{{ new|length }} new</span>{% endif %}</div>
+<div class="row-between nhead"><h1>Notifications</h1>
+  <div class="nhead-r">{% if new %}<span class="pill action">{{ new|length }} new</span>{% endif %}
+  {% if notes %}<form method="post" action="/notifications/clear" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small">Clear all</button></form>{% endif %}</div>
+</div>
 {% if notes %}
   {% if new %}<h2 class="ngroup">New</h2><ul class="nlist">{% for n in new %}{{ row(n) }}{% endfor %}</ul>{% endif %}
   {% if old %}<h2 class="ngroup">Earlier</h2><ul class="nlist">{% for n in old %}{{ row(n) }}{% endfor %}</ul>{% endif %}
