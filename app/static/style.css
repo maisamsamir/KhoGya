@@ -188,3 +188,29 @@ details.faq p{margin:0;padding:0 16px 14px;color:var(--muted)}details.faq.flashy
 .need-help{font-size:14px;margin:8px 0 0}.need-help a{color:var(--brand)}
 .why{margin:10px 0 4px;max-width:440px}.why-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:4px}.why-row{display:grid;grid-template-columns:84px 1fr 38px 220px;gap:8px;align-items:center;font-size:13px;margin:3px 0}.why-lbl{font-weight:600}.why-bar{height:7px;background:#e6ece0;border-radius:99px;overflow:hidden}.why-bar i{display:block;height:100%;background:var(--brand-mid);border-radius:99px}.why-note{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:560px){.why-row{grid-template-columns:76px 1fr 38px}.why-note{grid-column:2/4}}
 .why-pct{font-weight:700;font-size:12px;text-align:right}.why-foot{font-size:12px;color:var(--muted);margin:6px 0 0}.why{max-width:560px}
+
+/* ---------- 2026-12 polish ---------- */
+::selection{background:#d5e2c6;color:var(--ink)}
+input[type=radio],input[type=checkbox]{accent-color:var(--brand)}
+:where(a,button,summary,input,select,textarea,.btn):focus-visible{outline:2px solid var(--brand-mid);outline-offset:2px}
+input[type=file]{padding:7px 8px;cursor:pointer}
+input[type=file]::file-selector-button{margin-right:12px;border:0;border-radius:8px;padding:7px 14px;background:var(--brand-soft);color:var(--brand-dark);font:600 14px system-ui;cursor:pointer;transition:background .15s}
+input[type=file]::file-selector-button:hover{background:#d8e4cb}
+.btn{transition:background .15s,transform .1s}.btn:active{transform:translateY(1px)}
+/* match % as a badge */
+.pct{background:var(--brand-soft);color:var(--brand-dark);border-radius:999px;padding:2px 12px;font-size:17px;line-height:1.5}
+.pct::after{content:" match";font-size:12px;font-weight:600;color:var(--brand-mid)}
+.pct.big{font-size:24px;padding:4px 16px}.pct.big::after{font-size:13px}
+/* home count tiles: colour cue per type, zeros muted (still not links) */
+.tile{position:relative;overflow:hidden;padding-top:16px}
+.tile::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--sage)}
+.tiles .tile:nth-child(1)::before{background:var(--lost)}
+.tiles .tile:nth-child(2)::before{background:var(--brand)}
+.tiles .tile:nth-child(3)::before{background:var(--brand-mid)}
+.tiles .tile:nth-child(4)::before{background:var(--sage)}
+/* landing steps: numbered circles */
+.steps b{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.steps .num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font:700 14px system-ui}
+/* help button smaller on phones so it covers less */
+@media(max-width:640px){.help-fab{width:42px;height:42px;font-size:19px;right:12px;bottom:12px}}
+.tile.zero b{color:#9aa69c}
