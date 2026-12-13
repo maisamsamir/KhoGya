@@ -65,6 +65,42 @@ templates.env.globals.update(
 )
 templates.env.filters["dt"] = lambda d: d.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ") if d else ""
 templates.env.filters["fromjson"] = json.loads
+
+
+def _ago(d):
+    """'just now', '12 min ago', '3 h ago', 'Yesterday', then the date."""
+    if not d:
+        return ""
+    secs = (now() - d).total_seconds()
+    if secs < 60:
+        return "just now"
+    if secs < 3600:
+        return f"{int(secs // 60)} min ago"
+    if secs < 86400:
+        return f"{int(secs // 3600)} h ago"
+    if secs < 2 * 86400:
+        return "Yesterday"
+    return d.strftime("%d %b").lstrip("0")
+
+
+def _note_kind(text: str) -> str:
+    """Pick an icon for a notification from its wording."""
+    t = text.lower()
+    if "might be your" in t:
+        return "match"
+    if "left you a note" in t:
+        return "note"
+    if "expired" in t:
+        return "expire"
+    if "isn't your" in t or "withdrawn" in t:
+        return "nope"
+    if "please confirm" in t or "thinks the" in t:
+        return "action"
+    return "done"
+
+
+templates.env.filters["ago"] = _ago
+templates.env.filters["note_kind"] = _note_kind
 from .ai.features import breakdown as _breakdown  # noqa: E402
 templates.env.filters["why"] = lambda m: _breakdown(json.loads(m.features_json or "{}"))
 # 03001234567 -> 923001234567 for WhatsApp links
