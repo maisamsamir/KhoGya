@@ -23,7 +23,7 @@
 <thead><tr><th>#</th><th>Type</th><th>Item</th><th>Place</th><th>Reported by</th><th>Created</th><th>Status</th></tr></thead>
 <tbody>
 {% for r in rows %}
-<tr class="click" onclick="location='/admin/reports/{{ r.id }}'">
+<tr class="click" data-href="/admin/reports/{{ r.id }}">
   <td><b>#{{ r.id }}</b></td><td><span class="chip k-{{ r.kind }}">{{ r.kind }}</span></td>
   <td><a href="/admin/reports/{{ r.id }}"><b>{{ r.title }}</b></a><br><small class="muted">{{ r.category }}</small></td>
   <td>{{ describe_place(r.loc_from, r.loc_to) }}</td><td>{{ r.user.name }}<br><small class="muted">{{ r.user.email }}</small></td>
@@ -32,14 +32,4 @@
 {% else %}<tr><td colspan="7" class="muted">No reports match.</td></tr>{% endfor %}
 </tbody></table></div>
 </section>
-<script>
-(() => {
-  const by = document.getElementById("searchBy"), q = document.getElementById("searchQ");
-  const hint = { any: "Search anything: item, name, email, # or CMS ID", id: "Report number, e.g. 42", email: "e.g. sara.ahmed@seecs.edu.pk",
-                 name: "e.g. Sara Ahmed", cms: "e.g. 412345", phone: "e.g. 0300 1234567", item: "e.g. black Casio calculator" };
-  const sync = () => { q.placeholder = hint[by.value] || ""; q.inputMode = ["id", "cms", "phone"].includes(by.value) ? "numeric" : "text"; };
-  by.addEventListener("change", () => { sync(); q.focus(); }); sync();
-  document.querySelectorAll(".filterrow select").forEach(s => s.addEventListener("change", () => s.form.submit()));
-})();
-</script>
 {% endblock %}
