@@ -114,3 +114,20 @@ def test_migration_adds_columns(tmp_path):
         dbm.engine = old
     cols = {c["name"] for c in inspect(eng).get_columns("reports")}
     assert {"renewed_at", "closed_at"} <= cols
+
+
+def test_clear_notifications():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.db import Notification, SessionLocal, User
+    from tests.test_flow import login, csrf_of
+    with TestClient(app) as c:
+        login(c, "clear.notes@seecs.edu.pk")
+        with SessionLocal() as db:
+            uid = db.query(User).filter_by(email="clear.notes@seecs.edu.pk").one().id
+            db.add_all([Notification(user_id=uid, text="hello", link="/"), Notification(user_id=uid, text="again", link="/")]); db.commit()
+        assert "Clear all" in c.get("/notifications").text
+        r = c.post("/notifications/clear", data={"csrf": csrf_of(c)}, follow_redirects=True)
+        assert "Notifications cleared." in r.text and "No notifications yet" in r.text
+        with SessionLocal() as db:
+            assert db.query(Notification).filter_by(user_id=uid).count() == 0
