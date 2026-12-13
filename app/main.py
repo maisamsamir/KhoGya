@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth, config, locations, mailer, matching, storage
@@ -881,6 +881,14 @@ def notifications(request: Request, user=Depends(user_required), db=Depends(get_
         n.read = True
     db.commit()
     return resp
+
+
+@app.post("/notifications/clear", dependencies=[Depends(check_csrf)])
+def notifications_clear(request: Request, user=Depends(user_required), db=Depends(get_db)):
+    db.execute(delete(Notification).where(Notification.user_id == user.id))
+    db.commit()
+    flash(request, "Notifications cleared.")
+    return back("/notifications")
 
 
 @app.get("/api/locations")

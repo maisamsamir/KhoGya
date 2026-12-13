@@ -246,3 +246,4 @@ h2.ngroup{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing
 @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 @media(prefers-reduced-motion:reduce){.flash,.flash::before,.invalid,.field-msg{animation:none!important}}
 .nhead .pill{background:var(--brand);color:#fff;margin:0}
+.nhead-r{display:flex;align-items:center;gap:10px}
