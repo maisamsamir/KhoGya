@@ -145,7 +145,7 @@
     const m = anchorOf(el).nextElementSibling; if (m && m.classList.contains("field-msg")) m.remove();
   };
   const showErr = (el, msg) => {
-    clearErr(el); el.classList.add("invalid");
+    clearErr(el); void el.offsetWidth; el.classList.add("invalid");   // reflow so the shake replays
     const d = document.createElement("div"); d.className = "field-msg"; d.textContent = msg;
     anchorOf(el).insertAdjacentElement("afterend", d);
     if (el.classList.contains("place-filter")) { const h = el.parentNode.querySelector(".place-hint"); if (h) h.hidden = true; }
