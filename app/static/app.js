@@ -220,6 +220,14 @@
     if (f.id === "reportForm") showFinding(f.dataset.kind);
   }));
 
+  // Success messages (green ✓) fade away after 5 seconds; errors and info stay until the page changes
+  document.querySelectorAll(".flash.ok").forEach(el => setTimeout(() => {
+    const h = el.offsetHeight;
+    const fade = el.animate([{ opacity: 1, height: h + "px", marginBottom: "12px" }, { opacity: 0, height: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px" }],
+      { duration: 400, easing: "ease-in" });
+    fade.onfinish = () => el.remove();
+  }, 5000));
+
   // "Finding matches" screen while the server compares the report (a few seconds on the free server)
   function showFinding(kind) {
     const lost = kind === "lost";
