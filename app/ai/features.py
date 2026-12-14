@@ -25,7 +25,7 @@ FEATURES = [
 ]
 
 # What the Random Forest is trained on: how alike the two items are. Place and time are left out on purpose
-# (see context_fit), so they can't outweigh the description and photo.
+# (see context_factor), so they can't outweigh the description and photo.
 CONTENT_FEATURES = ["text_sim", "keyword_overlap", "image_sim", "has_image_pair", "cross_sim", "has_cross"]
 CONTENT_IDX = [FEATURES.index(k) for k in CONTENT_FEATURES]
 # +1: a higher value can only raise the score, never lower it
@@ -38,6 +38,45 @@ _TOKEN = re.compile(r"[a-z0-9]+")
 
 def tokens(text: str) -> set:
     return {t for t in _TOKEN.findall((text or "").lower()) if t not in STOPWORDS and len(t) > 1}
+
+
+# Words almost every report of a kind uses: they say little about which item it is, so a shared brand,
+# name or model ("Crofton", "A54", "Ali") counts 4x as much as a shared "bottle" or "phone".
+COMMON_WORDS = {w for c in config.CATEGORIES for w in _TOKEN.findall(c.lower())} | set("""
+    bottle waterbottle phone mobile wallet purse card cards id key keys bag backpack laptop tablet charger cable
+    earbuds headphones glasses watch ring bracelet book notebook calculator umbrella jacket bottle cap lid case cover
+    colour color colored coloured small big large medium new old good condition dark light item thing plastic steel
+    metal leather cloth fabric some lost found near inside outside side front back top bottom pocket strap
+""".split())
+COMMON_WEIGHT = 0.25
+
+
+def _word_tokens(text: str) -> set:
+    """tokens() plus joined neighbours, so "water bottle" also matches "waterbottle"."""
+    words = [t for t in _TOKEN.findall((text or "").lower()) if len(t) > 1]
+    out = {t for t in words if t not in STOPWORDS}
+    for a, b in zip(words, words[1:]):
+        if a not in STOPWORDS and b not in STOPWORDS:
+            out.add(a + b)
+    return out
+
+
+def _weight(word: str) -> float:
+    """COMMON_WEIGHT for a common word or two common words written together ("waterbottle"), else 1."""
+    common = word in COMMON_WORDS or any(
+        word[:i] in COMMON_WORDS and word[i:] in COMMON_WORDS for i in range(2, len(word) - 1))
+    return COMMON_WEIGHT if common else 1.0
+
+
+def keyword_overlap(a_text: str, b_text: str) -> float:
+    """Share of words in common, 0-1, with rare words (brands, names, models) counting more than common ones."""
+    a, b = _word_tokens(a_text), _word_tokens(b_text)
+    if not a or not b:
+        return 0.0
+    # a joined pair only counts when the other side wrote it as one word
+    shared = sum(_weight(w) for w in a & b)
+    wa, wb = sum(_weight(w) for w in tokens(a_text)), sum(_weight(w) for w in tokens(b_text))
+    return min(1.0, shared / max(1e-6, (wa + wb) / 2))
 
 
 @dataclass
@@ -98,8 +137,7 @@ def compute(lost: Item, found: Item) -> dict:
         f["text_sim"] = float(np.clip(np.dot(lost.text_emb, found.text_emb), -1, 1))
     else:
         f["text_sim"] = 0.0
-    ta, tb = tokens(lost.text), tokens(found.text)
-    f["keyword_overlap"] = len(ta & tb) / max(1, min(len(ta), len(tb)))
+    f["keyword_overlap"] = keyword_overlap(lost.text, found.text)
 
     img = _best(lost.photo_embs, found.photo_embs)
     f["image_sim"], f["has_image_pair"] = (img, 1.0) if img is not None else (0.0, 0.0)
@@ -119,6 +157,8 @@ def compute(lost: Item, found: Item) -> dict:
     f["lost_window_h"] = float(min(max((lost.time_to - lost.time_from).total_seconds() / 3600, 0.0), 24 * 14))
     # hours the found report ends before the loss started (0 when it was found during or after)
     f["early_h"] = float(max((lost.time_from - found.time_to).total_seconds() / 3600, 0.0))
+    from . import colour
+    f.update(colour.compare(lost, found))
     return f
 
 
@@ -131,8 +171,10 @@ def content_vector(f: dict) -> list:
 
 
 def place_fit(f: dict) -> float | None:
-    """1 = same place, about 0.5 at 280 m, about 0.1 at 900 m. None if a place is missing."""
-    return math.exp(-f["place_dist_m"] / 400) if f.get("place_known") else None
+    """1 = same place, about 0.75 at 90 m, 0.2 at 310 m, 0.06 at 600 m. None if a place is missing."""
+    if not f.get("place_known"):
+        return None
+    return 1.0 / (1.0 + (f["place_dist_m"] / config.PLACE_SCALE_M) ** 2)
 
 
 def time_fit(f: dict) -> float:
@@ -147,34 +189,65 @@ def early_fit(f: dict) -> float:
     return 0.5 ** (over / max(config.EARLY_HALF_H, 1e-6))
 
 
-def context_fit(f: dict) -> float:
-    """How well place and time fit, 0-1. An unknown place counts as neutral (0.5)."""
+def context_factor(f: dict, place_weight: float | None = None) -> float:
+    """Score multiplier from place and time: 1 for the same place and time, down to
+    (1 - PLACE_WEIGHT) x (1 - TIME_WEIGHT) for far away and much later."""
+    pw = config.PLACE_WEIGHT if place_weight is None else place_weight
     p = place_fit(f)
-    return ((0.5 if p is None else p) + time_fit(f)) / 2
+    p = config.PLACE_UNKNOWN_FIT if p is None else p
+    return (1.0 - pw * (1.0 - p)) * (1.0 - config.TIME_WEIGHT * (1.0 - time_fit(f)))
+
+
+def photo_fit_bar(f: dict) -> float:
+    """How well one side's photo fits the other side's words, 0-1. Capped low when the photo shows another colour
+    than the words say: CLIP's overall fit hardly notices colour."""
+    v = _scale(f["cross_sim"], 0.17, 0.30)
+    cf = f.get("colour_fit")
+    if cf is not None and cf < 1:
+        v = min(v, 0.3 + 0.7 * cf)
+    return v
+
+
+def evidence_bars(f: dict) -> list:
+    """(value, weight) of the description/photo bars shown under "Why this match". The photo-to-photo bar counts
+    double, so the photo leads when both reports have one. Without a photo pair the photo-fit bar counts half, so
+    the description leads."""
+    bars = []
+    pair = bool(f.get("has_image_pair"))
+    if pair:
+        bars.append((_scale(f["image_sim"], 0.5, 0.95), 2.0))
+    if f.get("has_cross"):
+        bars.append((photo_fit_bar(f), 1.0 if pair else 0.5))
+    bars.append((max(0.0, min(1.0, f.get("text_sim", 0.0))), 1.0))
+    return bars
 
 
 def lead_alike(f: dict) -> float:
-    """How alike the strongest evidence says the items are, 0-1: the photos when both reports have one,
-    otherwise the description (meaning and shared words)."""
-    if f.get("has_image_pair"):
-        return _scale(f["image_sim"], 0.5, 0.95)
-    return (_scale(f.get("text_sim", 0.0), 0.2, 0.9) + min(1.0, f.get("keyword_overlap", 0.0))) / 2
+    """How alike the items look on the bars the user sees (photos, photo fit, description), 0-1."""
+    bars = evidence_bars(f)
+    return sum(v * w for v, w in bars) / sum(w for _, w in bars)
 
 
 def lead(content: float, f: dict, weight: float | None = None) -> float:
-    """Blend the forest's score with lead_alike: photos lead when both sides have one, the description otherwise."""
-    b = config.LEAD_WEIGHT if weight is None else weight
+    """Blend the forest's score with lead_alike: photos lead when both sides have one, the description otherwise.
+    Without a photo pair the blend leans further on the bars (LEAD_WEIGHT_NO_PHOTO): the forest learned that pairs
+    without photos are less certain, which would punish an owner who simply has no photo of what they lost."""
+    if weight is not None:
+        b = weight
+    else:
+        b = config.LEAD_WEIGHT if f.get("has_image_pair") else max(config.LEAD_WEIGHT, config.LEAD_WEIGHT_NO_PHOTO)
     return (1.0 - b) * content + b * lead_alike(f)
 
 
 def combine(content: float, f: dict, weight: float | None = None, lead_weight: float | None = None) -> float:
     """Final match score from the forest's description/photo score:
     1. lean on the photo (both have one) or the description (otherwise), see lead();
-    2. place and time can lower it by at most `weight` (CONTEXT_WEIGHT);
-    3. a found report filed before the loss is cut by up to EARLY_WEIGHT more."""
-    w = config.CONTEXT_WEIGHT if weight is None else weight
+    2. a far place lowers it by up to `weight` (PLACE_WEIGHT), a late find by up to TIME_WEIGHT;
+    3. a found report filed before the loss is cut by up to EARLY_WEIGHT more;
+    4. clearly different colours cut it by COLOUR_WEIGHT."""
+    from .colour import factor
     early = 1.0 - config.EARLY_WEIGHT * (1.0 - early_fit(f))
-    return lead(content, f, lead_weight) * (1.0 - w + w * context_fit(f)) * early
+    return lead(content, f, lead_weight) * context_factor(f, weight) * early * factor(f)
 
 
 def reasons(f: dict, lost: Item, found: Item) -> list:
@@ -236,7 +309,7 @@ def breakdown(f: dict, reasons_list: list | None = None) -> list:
         rows.append(("Photos", v, "the two photos look alike" if v >= 0.6 else
                      "the two photos look somewhat alike" if v >= 0.3 else "the two photos look different"))
     if f.get("has_cross"):
-        v = _scale(f["cross_sim"], 0.17, 0.30)
+        v = photo_fit_bar(f)
         rows.append(("Photo fit", v, "the photo shows what was described" if v >= 0.6 else
                      "the photo partly fits the description" if v >= 0.3 else "the photo doesn't fit the description"))
     if not rows:
@@ -245,6 +318,12 @@ def breakdown(f: dict, reasons_list: list | None = None) -> list:
     note = "very similar" if d >= 0.75 else "fairly similar" if d >= 0.5 else "different"
     shared = next((r.split(": ", 1)[1] for r in (reasons_list or []) if r.startswith("Both mention: ")), "")
     rows.append(("Description", d, f"{note}; both say {shared}" if shared else note))
+    cf = f.get("colour_fit")
+    if cf is not None:
+        a, b = f.get("colour_lost", ""), f.get("colour_found", "")
+        src = " in the photo" if f.get("colour_from_photo") else ""
+        rows.append(("Colour", cf, f"both {a}" if cf >= 1 else
+                     f"similar: {a} vs {b}{src}" if cf > 0 else f"{a} vs {b}{src}"))
     if f.get("place_known"):
         dist = f["place_dist_m"]
         rows.append(("Place", place_fit(f), "same place" if dist <= 30 else f"about {int(round(dist, -1))} m apart"))

@@ -211,7 +211,7 @@ def main():
     lines += ["", "Threshold sweep (RF, as shown to users):", "", "| Threshold | Top-3 | 'No match' correct |", "|---|---|---|"]
     for th, m in sweep.items():
         lines.append(f"| {th:.2f} | {m['top3']:.0%} | {m.get('no_match_correct', float('nan')):.0%} |")
-    for title, sweep_ in ((f"Place/time weight sweep (CONTEXT_WEIGHT, now {CONTEXT_WEIGHT}; 0 = place and time ignored)",
+    for title, sweep_ in ((f"Place weight sweep (PLACE_WEIGHT, now {CONTEXT_WEIGHT}; 0 = place ignored)",
                            context_sweep),
                           (f"Photo/description lead sweep (LEAD_WEIGHT, now {LEAD_WEIGHT}; 0 = the forest alone)", lead_sweep)):
         lines += ["", title + ". Margin = true match's score minus the best wrong one (bigger is safer):", "",
