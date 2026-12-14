@@ -219,7 +219,7 @@ def load_db(labels_path=None) -> tuple[list, list]:
             group[root(("L", a))] = root(("F", b))
         lost, found = [], []
         for r in reports:
-            if (r.kind, r.id) in skip or r.user.email.endswith("@demo.seed") or r.kind not in ("lost", "found") or r.text_emb is None:
+            if (r.kind, r.id) in skip or (r.user.email.endswith("@demo.seed") or (r.user.cms_id or "").startswith("9990")) or r.kind not in ("lost", "found") or r.text_emb is None:
                 continue
             it = features.item_from_report(r)
             it.object_id = "-".join(map(str, root(("L" if r.kind == "lost" else "F", r.id))))

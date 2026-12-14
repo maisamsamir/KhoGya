@@ -4,8 +4,8 @@
     python -m scripts.seed_demo --remove   # delete every sample user, report, match and notification
 
 Runs against DATABASE_URL (your .env), so it writes to the live Supabase database when that is set.
-Every sample row belongs to a sample user whose email ends in @demo.seed, which is how --remove finds them
-and how the evaluation scripts leave them out. Sample reports have no photos or AI embeddings, and none
+Sample users have ordinary-looking student emails, but their CMS IDs start with 9990 (no real NUST ID does),
+which is how --remove finds them and how the evaluation scripts leave them out. Sample reports have no photos or AI embeddings, and none
 is left open, so they never show up as suggestions for real students.
 """
 import argparse
@@ -17,7 +17,14 @@ from sqlalchemy import delete, select
 from app import locations
 from app.db import LogEntry, Match, Notification, Report, SessionLocal, User, init_db, now
 
-SEED_DOMAIN = "@demo.seed"
+SEED_CMS_PREFIX = "9990"          # marks sample users; real CMS IDs don't start with it
+OLD_SEED_DOMAIN = "@demo.seed"     # earlier sample users, still removed by --remove
+
+
+def is_seed_user():
+    """SQL condition for sample users."""
+    return User.cms_id.like(f"{SEED_CMS_PREFIX}%") | User.email.like(f"%{OLD_SEED_DOMAIN}")
+
 NAMES = ["Ayesha Khan", "Hamza Ali", "Fatima Noor", "Usman Tariq", "Zainab Ahmed", "Bilal Hussain", "Hira Malik",
          "Saad Qureshi", "Maryam Iqbal", "Omar Farooq", "Sana Javed", "Ahmed Raza"]
 SCHOOLS = ["SEECS", "SMME", "SCME", "SINES", "S3H", "NBS", "SADA", "SNS"]
@@ -53,11 +60,14 @@ OUTCOMES = ["handed_over"] * 50 + ["confirmed"] * 4 + ["claimed"] * 3 + ["reject
 def _users(db, rng):
     out = []
     for i, name in enumerate(NAMES):
-        email = f"{name.lower().replace(' ', '.')}{SEED_DOMAIN}"
-        u = db.scalar(select(User).where(User.email == email))
+        first, last = name.lower().split()
+        school, batch = rng.choice(SCHOOLS), rng.choice(["2022", "2023", "2024", "2025"])
+        email = f"{first[0]}{last}{rng.randint(10, 99)}.bscs{batch[2:]}{school.lower()}@student.nust.edu.pk"
+        cms = f"{SEED_CMS_PREFIX}{i:03d}"
+        u = db.scalar(select(User).where(User.cms_id == cms))
         if not u:
-            u = User(email=email, name=name, phone=f"0300 {rng.randint(1000000, 9999999)}", school=rng.choice(SCHOOLS),
-                     program="BSCS", batch=rng.choice(["2022", "2023", "2024", "2025"]))
+            u = User(email=email, name=name, phone=f"0300 {rng.randint(1000000, 9999999)}", school=school,
+                     program="BSCS", batch=batch, cms_id=cms)
             db.add(u)
         out.append(u)
     db.flush()
@@ -79,7 +89,7 @@ def seed(seed_value=7):
     places = [l.id for l in locations.all_locations()]
     init_db()
     with SessionLocal() as db:
-        if db.scalar(select(Report.id).join(User, Report.user_id == User.id).where(User.email.like(f"%{SEED_DOMAIN}")).limit(1)):
+        if db.scalar(select(Report.id).join(User, Report.user_id == User.id).where(is_seed_user()).limit(1)):
             raise SystemExit("Sample data is already there. Run with --remove first.")
         users = _users(db, rng)
         start = now() - timedelta(days=42)
@@ -114,12 +124,12 @@ def seed(seed_value=7):
                                rng.choice(["expired", "withdrawn"]), rng))
                 made += 1
         db.commit()
-    print(f"Added {made} sample reports and {PAIRS} matches from {len(NAMES)} sample users ({SEED_DOMAIN}).")
+    print(f"Added {made} sample reports and {PAIRS} matches from {len(NAMES)} sample users.")
 
 
 def remove():
     with SessionLocal() as db:
-        ids = db.scalars(select(User.id).where(User.email.like(f"%{SEED_DOMAIN}"))).all()
+        ids = db.scalars(select(User.id).where(is_seed_user())).all()
         if not ids:
             print("No sample data found.")
             return
