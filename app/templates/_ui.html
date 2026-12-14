@@ -1,0 +1,9 @@
+{# Small shared bits of markup. Import with: {% from "_ui.html" import empty_state %} #}
+{% macro empty_state(title, text='', link=None, label=None) -%}
+<div class="empty-state">
+  <svg width="120" height="96" viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="86" rx="40" ry="6" fill="#e7eedf"/><rect x="26" y="30" width="56" height="44" rx="8" fill="#e7eedf" stroke="#9CB080" stroke-width="2"/><path d="M26 42h56" stroke="#9CB080" stroke-width="2"/><circle cx="78" cy="38" r="16" fill="#fff" stroke="#2B5748" stroke-width="4"/><path d="m90 50 10 10" stroke="#618764" stroke-width="5" stroke-linecap="round"/><path d="M22 18l3 6M14 28l6 2M98 16l-3 6" stroke="#9CB080" stroke-width="2.5" stroke-linecap="round"/></svg>
+  <h3>{{ title }}</h3>
+  <p>{% if caller %}{{ caller() }}{% else %}{{ text }}{% endif %}</p>
+  {% if link %}<a class="btn" href="{{ link }}">{{ label }}</a>{% endif %}
+</div>
+{%- endmacro %}

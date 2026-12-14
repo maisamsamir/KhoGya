@@ -217,7 +217,33 @@
   // Busy state on submit (matching can take a few seconds)
   document.querySelectorAll("form").forEach(f => f.addEventListener("submit", () => {
     const b = f.querySelector("button[data-busy]"); if (b) { setTimeout(() => { b.disabled = true; b.textContent = b.dataset.busy; }, 0); }
+    if (f.id === "reportForm") showFinding(f.dataset.kind);
   }));
+
+  // "Finding matches" screen while the server compares the report (a few seconds on the free server)
+  function showFinding(kind) {
+    const lost = kind === "lost";
+    const steps = lost
+      ? ["Reading your description", "Comparing photos", "Checking places and times", "Ranking the top 3"]
+      : ["Saving your report privately", "Comparing with lost reports", "Checking places and times", "Telling likely owners"];
+    const box = document.createElement("div"); box.className = "finding"; box.setAttribute("role", "status");
+    const inner = document.createElement("div"); inner.className = "finding-box";
+    const h = document.createElement("h3"); h.textContent = lost ? "Looking for your item…" : "Saving what you found…";
+    const p = document.createElement("p"); p.textContent = "This takes a few seconds.";
+    inner.append(h, p);
+    const rows = steps.map(t => { const d = document.createElement("div"); d.className = "fstep"; d.append(document.createElement("i"), t); inner.append(d); return d; });
+    const bar = document.createElement("div"); bar.className = "fbar"; const fill = document.createElement("i"); bar.append(fill); inner.append(bar);
+    box.append(inner); document.body.append(box);
+    let i = 0;
+    const tick = () => {
+      rows.forEach((r, k) => { r.className = "fstep" + (k < i ? " done" : k === i ? " now" : ""); });
+      fill.style.width = Math.min(92, 8 + i * 24) + "%";
+      if (i < rows.length - 1) { i++; setTimeout(tick, 900); }
+    };
+    tick();
+  }
+  // Coming back with the browser's Back button: don't leave the screen up
+  window.addEventListener("pageshow", e => { if (e.persisted) document.querySelectorAll(".finding").forEach(x => x.remove()); });
 
   // Show / hide password
   const EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';

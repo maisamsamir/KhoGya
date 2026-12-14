@@ -1,14 +1,30 @@
 {% extends "base.html" %}
+{% from "_ui.html" import empty_state %}
 {% block content %}
 {% if not user %}
-<section class="hero">
-  <h1>Lost something on campus?</h1>
-  <p>Tell Khogya what you lost, where and when. Our AI privately compares it with items other students have found and shows you the 3 most likely matches.</p>
-  <div class="actions">
-    <a class="btn" href="/signup">Create an account</a>
-    <a class="btn ghost" href="/login">Sign in</a>
+<section class="hero2">
+  <div class="hero2-in">
+    <div>
+      <span class="eyebrow">For NUST students · H-12 campus</span>
+      <h1>Lost it on campus?<br><em>KhoGya</em> finds it.</h1>
+      <p>Describe what you lost. Our AI compares it privately with everything students have handed in, and shows you the three most likely matches.</p>
+      <div class="hero2-btns"><a class="btn b-light" href="/report/lost">Report a lost item</a><a class="btn b-line" href="/report/found">I found something</a></div>
+      <div class="trust"><div><b>Private</b>found items never listed</div><div><b>Top 3</b>AI-ranked matches</div><div><b>NUST only</b>university email sign-in</div></div>
+    </div>
+    <div class="demo" aria-hidden="true">
+      <div class="demo-card">
+        <div class="demo-top"><span class="demo-ph"></span><div><b>Blue Milton water bottle</b><small>Found today, 3:01 PM · Concordia 3 (C3)</small></div><span class="pct">94%</span></div>
+        <div class="demo-why">
+          <div><span>Description</span><i><s style="width:89%"></s></i><b>89%</b></div>
+          <div><span>Photo</span><i><s style="width:76%"></s></i><b>76%</b></div>
+          <div><span>Place</span><i><s style="width:100%"></s></i><b>100%</b></div>
+          <div><span>Time</span><i><s style="width:100%"></s></i><b>100%</b></div>
+        </div>
+        <div class="demo-act"><span class="y">This is mine</span><span>Not mine</span></div>
+      </div>
+      <div class="demo-toast">✓ Finder confirmed · contact shared</div>
+    </div>
   </div>
-  <p class="muted">Sign in with your NUST email. Found items are never shown in a public list, so only the real owner can claim them.</p>
 </section>
 <section class="steps">
   <div><b><i class="num">1</i>Report</b><span>Category, place or route (like C3 to SINES), time window, description and photos.</span></div>
@@ -33,7 +49,7 @@
 {% endif %}
 
 <h2>Your reports</h2>
-<div class="tiles">
+<div class="tiles strip">
   {% for key in ['lost', 'found', 'retrieved', 'handed'] %}
   <div class="tile{{ ' zero' if not groups[key] }}"><b>{{ groups[key]|length }}</b><span>{{ tabs[key][0] }}{{ ' · active' if key in ['lost', 'found'] }}</span></div>
   {% endfor %}
@@ -43,7 +59,7 @@
 {% if active %}
 <div class="cards">{% for it in active %}{% include "_report_row.html" %}{% endfor %}</div>
 {% else %}
-<div class="empty">Nothing active right now. If you lose or find something, start above.</div>
+{{ empty_state("All clear for now", "Nothing lost, nothing waiting. If something goes missing, we'll start looking the moment you report it.", "/report/lost", "Report a lost item") }}
 {% endif %}
 {% endif %}
 {% endblock %}
