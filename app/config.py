@@ -84,6 +84,16 @@ MATCH_THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.35"))  # below this: "no
 # How much place and time can move a match score. The description and photo decide the score; place and
 # time can lower it by at most this share (0.2 = 20%) and can never lift a poor description/photo match.
 CONTEXT_WEIGHT = float(os.getenv("CONTEXT_WEIGHT", "0.2"))
+# Lean on the strongest evidence: when both reports have photos, blend this share of the score from how alike the
+# photos look; when either has none, blend it from how alike the descriptions are. 0 = the forest alone.
+LEAD_WEIGHT = float(os.getenv("LEAD_WEIGHT", "0.2"))
+# Time counts one way. A found report filed after the loss is normal (mild penalty); one whose time ends before the
+# loss started is suspicious: after EARLY_GRACE_H hours of slack for clock mistakes, the score is cut by up to
+# EARLY_WEIGHT, half of that after EARLY_HALF_H hours. Further than EARLY_SLACK_H hours before, it's dropped.
+EARLY_GRACE_H = float(os.getenv("EARLY_GRACE_H", "1"))
+EARLY_HALF_H = float(os.getenv("EARLY_HALF_H", "6"))
+EARLY_WEIGHT = float(os.getenv("EARLY_WEIGHT", "0.6"))
+EARLY_SLACK_H = float(os.getenv("EARLY_SLACK_H", "24"))
 TOP_K = 3
 
 # Filters

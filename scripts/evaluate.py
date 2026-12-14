@@ -1,6 +1,7 @@
 """Evaluate Khogya's matcher against a keyword-search baseline.
 
     python -m scripts.evaluate --data eval/real
+    python -m scripts.evaluate --db --labels eval/live/labels.csv   # the live app's reports (DATABASE_URL)
     AI_MODE=light python -m scripts.evaluate --data eval/sample     # quick run without models
 
 The Random Forest is evaluated two ways, so results aren't overstated: 5-fold cross-validation
@@ -17,8 +18,8 @@ import numpy as np
 
 from app.ai import features
 from app.ai.ranker import fallback_content
-from app.config import AI_MODE, CONTEXT_WEIGHT, MATCH_THRESHOLD, TOP_K
-from scripts.dataset import X_y, build_pairs, load
+from app.config import AI_MODE, CONTEXT_WEIGHT, LEAD_WEIGHT, MATCH_THRESHOLD, TOP_K
+from scripts.dataset import X_y, build_pairs, load_any
 from scripts.train_ranker import content, make_model
 
 
@@ -90,9 +91,20 @@ def holdout_scores(pairs, lost, test_frac=0.3, synthetic=False, seed=0):
     return out, test_idx
 
 
-def with_context(pairs, content_scores, weight=None):
-    """Final scores: the description/photo probability nudged by place and time (features.combine)."""
-    return [features.combine(c, p[2], weight) for p, c in zip(pairs, content_scores)]
+def with_context(pairs, content_scores, weight=None, lead_weight=None):
+    """Final scores: the description/photo probability, led by photo or text and nudged by place and time
+    (features.combine)."""
+    return [features.combine(c, p[2], weight, lead_weight) for p, c in zip(pairs, content_scores)]
+
+
+def margins(pairs, scores):
+    """For each lost report with a true match: true match's score minus the best wrong candidate's.
+    Bigger is safer; below 0 means a wrong item was ranked first."""
+    by = {}
+    for (i, _, _, label), s in zip(pairs, scores):
+        by.setdefault(i, ([], []))[0 if label else 1].append(s)
+    m = [max(t) - max(f or [0.0]) for t, f in by.values() if t]
+    return (float(np.mean(m)), float(min(m))) if m else (float("nan"), float("nan"))
 
 
 def metrics(lost, found, ranked, threshold=None, only=None):
@@ -122,10 +134,17 @@ def metrics(lost, found, ranked, threshold=None, only=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
+    ap.add_argument("--data", help="dataset folder (reports.xlsx + photos/)")
+    ap.add_argument("--db", action="store_true", help="use the live app's reports from DATABASE_URL instead")
+    ap.add_argument("--labels", help="with --db: CSV of lost_id,found_id pairs that are the same object")
+    ap.add_argument("--out", help="folder for results.md/json (default: --data, or eval/live with --db)")
     ap.add_argument("--with-synthetic", action="store_true", help="add simulated pairs to each training fold")
     a = ap.parse_args()
-    lost, found = load(a.data)
+    if not a.data and not a.db:
+        ap.error("give --data or --db")
+    out = Path(a.out or a.data or "eval/live")
+    out.mkdir(parents=True, exist_ok=True)
+    lost, found = load_any(a.data, a.db, a.labels)
     print(f"{len(lost)} lost, {len(found)} found reports")
 
     all_pairs = build_pairs(lost, found, use_filters=False)
@@ -167,9 +186,16 @@ def main():
     # how much should place and time count? 0 = ignore them, 0.5 = can halve a score
     context_sweep = {w: metrics(lost, found, rank_with(pairs, with_context(pairs, rf_content, w)), MATCH_THRESHOLD)
                      for w in (0.0, 0.1, 0.2, 0.3, 0.5)}
+    for w, m in context_sweep.items():
+        m["margin_avg"], m["margin_worst"] = margins(pairs, with_context(pairs, rf_content, w))
+    # how much should the photo (both sides have one) or the description (otherwise) lead? 0 = the forest alone
+    lead_sweep = {b: metrics(lost, found, rank_with(pairs, with_context(pairs, rf_content, None, b)), MATCH_THRESHOLD)
+                  for b in (0.0, 0.1, 0.2, 0.3, 0.5)}
+    for b, m in lead_sweep.items():
+        m["margin_avg"], m["margin_worst"] = margins(pairs, with_context(pairs, rf_content, None, b))
 
     lines = [f"# Khogya evaluation ({datetime.now():%Y-%m-%d %H:%M})", "",
-             f"- Data: `{a.data}`: {len(lost)} lost reports, {len(found)} found reports, AI mode `{AI_MODE}`",
+             f"- Data: `{'live database' if a.db else a.data}`: {len(lost)} lost reports, {len(found)} found reports, AI {'embeddings stored by the app' if a.db else f'mode `{AI_MODE}`'}",
              f"- Filters keep {true_kept} of {true_total} true pairs ({true_kept / max(1, true_total):.0%}) "
              f"and cut candidates from {len(all_pairs)} to {len(pairs)} pairs",
              "- Random Forest scores use 5-fold cross-validation grouped by lost report", "",
@@ -185,16 +211,19 @@ def main():
     lines += ["", "Threshold sweep (RF, as shown to users):", "", "| Threshold | Top-3 | 'No match' correct |", "|---|---|---|"]
     for th, m in sweep.items():
         lines.append(f"| {th:.2f} | {m['top3']:.0%} | {m.get('no_match_correct', float('nan')):.0%} |")
-    lines += ["", f"Place/time weight sweep (CONTEXT_WEIGHT, now {CONTEXT_WEIGHT}; 0 = place and time ignored):", "",
-              "| Weight | Top-1 | Top-3 | 'No match' correct |", "|---|---|---|---|"]
-    for w, m in context_sweep.items():
-        nm = f"{m['no_match_correct']:.0%}" if "no_match_correct" in m else "n/a"
-        lines.append(f"| {w:.1f} | {m['top1']:.0%} | {m['top3']:.0%} | {nm} |")
+    for title, sweep_ in ((f"Place/time weight sweep (CONTEXT_WEIGHT, now {CONTEXT_WEIGHT}; 0 = place and time ignored)",
+                           context_sweep),
+                          (f"Photo/description lead sweep (LEAD_WEIGHT, now {LEAD_WEIGHT}; 0 = the forest alone)", lead_sweep)):
+        lines += ["", title + ". Margin = true match's score minus the best wrong one (bigger is safer):", "",
+                  "| Weight | Top-1 | Top-3 | 'No match' correct | Margin avg | Margin worst |", "|---|---|---|---|---|---|"]
+        for w, m in sweep_.items():
+            nm = f"{m['no_match_correct']:.0%}" if "no_match_correct" in m else "n/a"
+            lines.append(f"| {w:.1f} | {m['top1']:.0%} | {m['top3']:.0%} | {nm} | {m['margin_avg']:+.3f} | {m['margin_worst']:+.3f} |")
     report = "\n".join(lines)
     print(report)
-    Path(a.data, "results.md").write_text(report + "\n")
-    Path(a.data, "results.json").write_text(json.dumps({"results": results, "holdout": holdout, "sweep": sweep,
-                                                                  "context_sweep": context_sweep}, indent=1))
+    (out / "results.md").write_text(report + "\n")
+    (out / "results.json").write_text(json.dumps({"results": results, "holdout": holdout, "sweep": sweep,
+                                                  "context_sweep": context_sweep, "lead_sweep": lead_sweep}, indent=1))
 
 
 if __name__ == "__main__":

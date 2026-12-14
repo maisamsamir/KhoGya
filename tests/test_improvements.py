@@ -147,3 +147,55 @@ def test_far_place_is_not_filtered_by_default():
     a = Item("Phone", "grey pixel", locations.find("SCME").id, None, t - timedelta(hours=3), t - timedelta(hours=2))
     b = Item("Phone", "grey pixel", locations.find("SMME").id, None, t - timedelta(hours=1), t)
     assert config.MAX_PLACE_DISTANCE_M == 0 and passes_filters(a, b)
+
+
+def test_found_before_the_loss_is_penalised_much_harder_than_after():
+    from app.ai import ranker
+    base, late, early = ranker.score_many([_pair(time_gap_h=0.0), _pair(time_gap_h=12.0), _pair(time_gap_h=0.0, early_h=12.0)])
+    assert early < late < base
+    assert base - late < 0.05  # found 12 h after the loss: normal, a small nudge
+    assert early < base * 0.6  # found report ends 12 h before the loss started: cut hard
+    assert ranker.score_many([_pair(time_gap_h=0.0, early_h=0.5)])[0] == base  # clock slack, no penalty
+
+
+def test_found_before_the_loss_is_kept_a_day_then_dropped():
+    from app.ai.features import Item, compute, passes_filters
+    t = now()
+    lost = Item("Phone", "grey pixel", None, None, t - timedelta(hours=2), t)
+    found = Item("Phone", "grey pixel", None, None, t - timedelta(hours=8), t - timedelta(hours=7))
+    assert passes_filters(lost, found) and compute(lost, found)["early_h"] == 5.0
+    too_early = Item("Phone", "grey pixel", None, None, t - timedelta(days=3), t - timedelta(days=2, hours=23))
+    assert not passes_filters(lost, too_early)
+
+
+def test_photo_leads_when_both_have_one_and_text_when_not():
+    from app.ai.features import combine
+    photos_alike = _pair(has_image_pair=1.0, image_sim=0.92)
+    photos_differ = _pair(has_image_pair=1.0, image_sim=0.55)
+    assert combine(0.7, photos_alike) > combine(0.7, photos_differ)  # same forest score, the photo decides
+    assert combine(0.7, photos_alike, lead_weight=0) == combine(0.7, photos_differ, lead_weight=0)
+    words_shared, words_differ = _pair(keyword_overlap=0.9), _pair(keyword_overlap=0.1)  # no photo pair: text leads
+    assert combine(0.7, words_shared) > combine(0.7, words_differ)
+
+
+def test_evaluation_can_read_the_live_database(tmp_path):
+    from app.db import Match
+    from scripts.dataset import build_pairs, load_db
+    with TestClient(app) as c:
+        login(c, "dbowner@nust.edu.pk")
+        lost_a, _ = _lost(c, "Pixel phone")
+        lost_b, _ = _lost(c, "Pixel phone again")
+        login(c, "dbfinder@nust.edu.pk")
+        found_a = _found(c, "Found a pixel")
+        found_b = _found(c, "Found another phone")
+    with SessionLocal() as db:
+        db.add(Match(lost_id=lost_a, found_id=found_a, score=0.9, status="handed_over"))
+        db.commit()
+    labels = tmp_path / "labels.csv"
+    labels.write_text(f"lost_id,found_id\n{lost_b},skip\n")
+    lost, found = load_db(labels)
+    assert lost_b not in [L.id for L in lost]
+    la = next(L for L in lost if L.id == lost_a)
+    fa, fb = (next(F for F in found if F.id == k) for k in (found_a, found_b))
+    assert la.object_id == fa.object_id != fb.object_id and la.text_emb is not None
+    assert any(p[3] for p in build_pairs(lost, found))
