@@ -192,10 +192,11 @@ def test_evaluation_can_read_the_live_database(tmp_path):
         db.add(Match(lost_id=lost_a, found_id=found_a, score=0.9, status="handed_over"))
         db.commit()
     labels = tmp_path / "labels.csv"
-    labels.write_text(f"lost_id,found_id\n{lost_b},skip\n")
+    labels.write_text(f"lost_id,found_id\n{lost_b},skip\nskip,{found_b}\n")
     lost, found = load_db(labels)
     assert lost_b not in [L.id for L in lost]
     la = next(L for L in lost if L.id == lost_a)
-    fa, fb = (next(F for F in found if F.id == k) for k in (found_a, found_b))
-    assert la.object_id == fa.object_id != fb.object_id and la.text_emb is not None
+    fa = next(F for F in found if F.id == found_a)
+    assert found_b not in [F.id for F in found]
+    assert la.object_id == fa.object_id and la.text_emb is not None
     assert any(p[3] for p in build_pairs(lost, found))

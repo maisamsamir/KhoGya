@@ -40,7 +40,7 @@ Tests: `AI_MODE=light pytest -q` (add `TEST_DATABASE_URL=postgresql://...` to ru
    There's no distance cut-off by default (items get moved, owners misremember); set `MAX_PLACE_DISTANCE_M` to add one.
 2. **How alike are they?** A Random Forest looks at text similarity, keyword overlap, photo similarity and
    description-to-photo similarity, and gives a probability that it's the same item. More similar never scores lower.
-   That probability is then led by the strongest evidence (`LEAD_WEIGHT`, 20%): when both reports have a photo,
+   That probability is then led by the strongest evidence (`LEAD_WEIGHT`, 30%): when both reports have a photo,
    by how alike the photos look; when either has none, by how alike the descriptions are.
 3. **Do place and time fit?** Distance on campus and the hours in between can lower that probability by at most
    `CONTEXT_WEIGHT` (20%). They break ties between look-alikes, but can't bury a strong match or lift a weak one.

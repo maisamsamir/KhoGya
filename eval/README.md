@@ -65,6 +65,6 @@ python -m scripts.train_ranker --db --labels eval/live/labels.csv --synthetic
 ```
 Which lost and found reports are the same object comes from handovers both sides confirmed, plus
 `eval/live/labels.csv` (`lost_id,found_id` by report number; `found_id` = `skip` leaves a lost report out, e.g. a
-duplicate). Results go to `eval/live/results.md`.
+duplicate; `lost_id` = `skip` leaves a found report out). Results go to `eval/live/results.md`.
 
 `eval/sample/` is a small made-up, text-only set to check the scripts work. Its numbers mean nothing.

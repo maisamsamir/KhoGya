@@ -190,7 +190,8 @@ def load_db(labels_path=None) -> tuple[list, list]:
     """The live app's reports (DATABASE_URL), with the embeddings the app already stored, so no AI models
     or photos are needed. Which lost and found reports are the same object comes from handovers both sides
     confirmed, plus an optional labels CSV (columns lost_id, found_id) for pairs the team knows by hand;
-    a row with found_id "skip" leaves that lost report out (e.g. a duplicate)."""
+    a row with found_id "skip" leaves that lost report out (e.g. a duplicate), lost_id "skip" a found report
+    (e.g. a pair nobody could confirm)."""
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
     from app.db import Match, Report, SessionLocal
@@ -198,8 +199,11 @@ def load_db(labels_path=None) -> tuple[list, list]:
     if labels_path:
         with open(labels_path, newline="", encoding="utf-8-sig") as fh:
             for row in csv.DictReader(fh):
-                if str(row["found_id"]).strip().lower() == "skip":
-                    skip.add(int(row["lost_id"]))
+                lid, fid = str(row["lost_id"]).strip().lower(), str(row["found_id"]).strip().lower()
+                if fid == "skip":
+                    skip.add(("lost", int(lid)))
+                elif lid == "skip":
+                    skip.add(("found", int(fid)))
                 else:
                     pairs.append((int(row["lost_id"]), int(row["found_id"])))
     with SessionLocal() as db:
@@ -215,7 +219,7 @@ def load_db(labels_path=None) -> tuple[list, list]:
             group[root(("L", a))] = root(("F", b))
         lost, found = [], []
         for r in reports:
-            if r.id in skip or r.kind not in ("lost", "found") or r.text_emb is None:
+            if (r.kind, r.id) in skip or r.kind not in ("lost", "found") or r.text_emb is None:
                 continue
             it = features.item_from_report(r)
             it.object_id = "-".join(map(str, root(("L" if r.kind == "lost" else "F", r.id))))
