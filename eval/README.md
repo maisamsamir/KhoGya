@@ -48,4 +48,23 @@ python -m scripts.train_ranker --data eval/real --synthetic
 ```
 Then set `MATCH_THRESHOLD` to the value the sweep suggests and redeploy.
 
+The results also include a **place/time weight sweep**: top-3 accuracy when place and time count 0%, 10%,
+20%, 30% or 50%. If a different weight clearly wins on your data, set `CONTEXT_WEIGHT` to it (an environment
+variable on Render, no code change).
+
+It also sweeps **`LEAD_WEIGHT`**, how much the photo (both reports have one) or the description (otherwise) leads
+the score. Both sweeps show a **margin**: the true match's score minus the best wrong candidate's. When every
+setting gets the same top-3, pick the one with the bigger margin (it's safer with more look-alikes).
+
+## Using the live app's reports instead
+Reports the team entered in the deployed app can be evaluated and trained on directly, using the embeddings the app
+already stored (no AI models or photos needed). With `DATABASE_URL` pointing at Supabase (e.g. in your `.env`):
+```bash
+python -m scripts.evaluate --db --labels eval/live/labels.csv --with-synthetic
+python -m scripts.train_ranker --db --labels eval/live/labels.csv --synthetic
+```
+Which lost and found reports are the same object comes from handovers both sides confirmed, plus
+`eval/live/labels.csv` (`lost_id,found_id` by report number; `found_id` = `skip` leaves a lost report out, e.g. a
+duplicate; `lost_id` = `skip` leaves a found report out). Results go to `eval/live/results.md`.
+
 `eval/sample/` is a small made-up, text-only set to check the scripts work. Its numbers mean nothing.

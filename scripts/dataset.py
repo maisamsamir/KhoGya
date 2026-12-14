@@ -186,11 +186,61 @@ def load(folder) -> tuple[list, list]:
     return lost, found
 
 
+def load_db(labels_path=None) -> tuple[list, list]:
+    """The live app's reports (DATABASE_URL), with the embeddings the app already stored, so no AI models
+    or photos are needed. Which lost and found reports are the same object comes from handovers both sides
+    confirmed, plus an optional labels CSV (columns lost_id, found_id) for pairs the team knows by hand;
+    a row with found_id "skip" leaves that lost report out (e.g. a duplicate), lost_id "skip" a found report
+    (e.g. a pair nobody could confirm)."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from app.db import Match, Report, SessionLocal
+    pairs, skip = [], set()
+    if labels_path:
+        with open(labels_path, newline="", encoding="utf-8-sig") as fh:
+            for row in csv.DictReader(fh):
+                lid, fid = str(row["lost_id"]).strip().lower(), str(row["found_id"]).strip().lower()
+                if fid == "skip":
+                    skip.add(("lost", int(lid)))
+                elif lid == "skip":
+                    skip.add(("found", int(fid)))
+                else:
+                    pairs.append((int(row["lost_id"]), int(row["found_id"])))
+    with SessionLocal() as db:
+        reports = db.scalars(select(Report).options(selectinload(Report.photos))).all()
+        pairs += [(m.lost_id, m.found_id) for m in db.scalars(select(Match).where(Match.status == "handed_over"))]
+        # same object: join every labelled pair into one group (a found item reported twice, say)
+        group = {}
+        def root(k):
+            while group.get(k, k) != k:
+                k = group[k]
+            return k
+        for a, b in pairs:
+            group[root(("L", a))] = root(("F", b))
+        lost, found = [], []
+        for r in reports:
+            if (r.kind, r.id) in skip or r.kind not in ("lost", "found") or r.text_emb is None:
+                continue
+            it = features.item_from_report(r)
+            it.object_id = "-".join(map(str, root(("L" if r.kind == "lost" else "F", r.id))))
+            it.title, it.user_id = r.title, r.user_id
+            (lost if r.kind == "lost" else found).append(it)
+    print(f"database: {len(lost)} lost, {len(found)} found reports, {len(pairs)} labelled pairs")
+    return lost, found
+
+
+def load_any(data=None, db=False, labels=None):
+    return load_db(labels) if db else load(data)
+
+
 def build_pairs(lost, found, use_filters=True):
     """Returns list of (lost_index, found_index, features_dict, label)."""
     pairs = []
     for i, L in enumerate(lost):
         for j, F in enumerate(found):
+            uid = getattr(L, "user_id", None)
+            if uid is not None and uid == getattr(F, "user_id", None):
+                continue  # the app never shows people their own reports
             if use_filters and not features.passes_filters(L, F):
                 continue
             pairs.append((i, j, features.compute(L, F), int(L.object_id == F.object_id)))

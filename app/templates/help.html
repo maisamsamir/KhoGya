@@ -9,7 +9,7 @@
     ("open-days", "How long does a report stay open?", expire_days ~ " days. After that we ask you, and you can keep it open."),
   ]),
   ("Matching", [
-    ("percent", "What does the match % mean?", "How confident the AI is that it's the same item. It weighs the description most, then whether the photo fits, then time and place. The bars under a match show each clue on its own, so the % isn't their average: a near-perfect photo of a phone won't score high for a lost laptop."),
+    ("percent", "What does the match % mean?", "How confident the AI is that it's the same item. It's based on how alike the descriptions and photos are. Place and time only nudge it, because items get moved and people misremember. The bars under a match show each clue on its own, so the % isn't their average: a near-perfect photo of a phone won't score high for a lost laptop."),
     ("no-match", "Why do I see \"no confident match\"?", "Nothing similar has been found yet. Your report stays active and you'll be notified as soon as something turns up."),
     ("not-mine", "I see a match that isn't mine.", "Tap \"Not mine\" and the next best match takes its place."),
     ("finder-knows", "Will the finder know I'm looking?", "No. They only hear from the app if you claim their item."),
@@ -51,8 +51,8 @@
 <section id="how" class="panel prose">
   <h2>How Khogya matches items</h2>
   <ol>
-    <li><b>Filters first.</b> A found item is only considered if it's in the same category, was found after the item was lost, and is within walking distance of where it was lost. Routes like "C3 to SINES" count the whole path between the two places.</li>
-    <li><b>Scores.</b> For each remaining item, the AI checks how similar the descriptions are, how similar the photos are, whether a photo fits the other description, how far apart the places are on campus, whether they're in the same zone, and the time in between.</li>
+    <li><b>Filters first.</b> A found item is only considered if it's in the same category, and was found after the item was lost (within 30 days). Place isn't a filter, because items often get moved to a desk or a guard.</li>
+    <li><b>Scores.</b> For each remaining item, the AI checks how similar the descriptions are, how similar the photos are, whether a photo fits the other description, That gives the match %. Then the distance on campus and the time in between nudge it down by up to 20% if they fit badly. Routes like "C3 to SINES" count the whole path.</li>
     <li><b>Combine.</b> A model trained on look-alike items turns those scores into one match %.</li>
     <li><b>Top 3 or nothing.</b> You see at most 3 items scoring at least {{ (threshold * 100)|round|int }}%, each with its reasons. If nothing scores that high, you see "no confident match" and we keep watching for you.</li>
     <li><b>Claim, confirm, hand over.</b> You claim with a detail only the owner would know. The finder checks it. Once they confirm, you both see each other's contact details, meet, and both confirm the handover.</li>

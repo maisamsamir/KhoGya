@@ -4,7 +4,7 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import locations, matching
+from app import config, locations, matching
 from app.db import Report, SessionLocal, now
 from app.main import app
 from tests.test_flow import csrf_of, login, png
@@ -73,12 +73,13 @@ def test_expire_and_renew():
             assert r.status == "open" and r.renewed_at and matching.expire_old(db) == 0
 
 
-def test_edit_report_rematches():
+def test_edit_report_rematches(monkeypatch):
+    monkeypatch.setattr(config, "MAX_PLACE_DISTANCE_M", 900.0)  # the optional distance cut-off, off by default
     with TestClient(app) as owner, TestClient(app) as finder:
         login(owner, "edit.owner@nust.edu.pk"); login(finder, "edit.finder@nust.edu.pk")
         _found(finder, "grey Pixel phone", place="SMME")
         lid, page = _lost(owner, "grey Pixel phone", place="SCME", hours=2)
-        assert "grey Pixel phone" not in page.text.split("Top matches")[1]  # too far away, filtered
+        assert "grey Pixel phone" not in page.text.split("Top matches")[1]  # too far away, filtered by the cut-off
         form = owner.get(f"/reports/{lid}/edit").text
         assert "Edit lost report" in form and 'value="grey Pixel phone"' in form
         t = now()
@@ -114,6 +115,91 @@ def test_migration_adds_columns(tmp_path):
         dbm.engine = old
     cols = {c["name"] for c in inspect(eng).get_columns("reports")}
     assert {"renewed_at", "closed_at"} <= cols
+
+
+def _pair(**kw):
+    f = dict(text_sim=0.85, keyword_overlap=0.7, image_sim=0.0, has_image_pair=0.0, cross_sim=0.30, has_cross=1.0,
+             place_dist_m=10.0, place_known=1.0, same_zone=1.0, time_gap_h=1.0, lost_window_h=4.0)
+    f.update(kw)
+    return f
+
+
+def test_place_and_time_only_nudge_the_score():
+    from app.ai import ranker
+    near, far = ranker.score_many([_pair(), _pair(place_dist_m=2000.0, same_zone=0.0, time_gap_h=24 * 20)])
+    assert far < near  # place and time still break ties between look-alikes
+    assert far >= near * (1 - config.CONTEXT_WEIGHT) - 1e-9  # but can lower a score by at most CONTEXT_WEIGHT
+    assert far >= config.MATCH_THRESHOLD  # a strong description match found far away and late is still shown
+    weak = ranker.score_many([_pair(text_sim=0.3, keyword_overlap=0.0, cross_sim=0.2)])[0]
+    assert weak < config.MATCH_THRESHOLD  # same place and time can't lift a weak description match
+
+
+def test_more_similar_never_scores_lower():
+    from app.ai import ranker
+    sims = [0.3, 0.5, 0.7, 0.9]
+    scores = ranker.score_many([_pair(text_sim=s) for s in sims])
+    assert scores == sorted(scores)
+
+
+def test_far_place_is_not_filtered_by_default():
+    from app.ai.features import Item, passes_filters
+    t = now()
+    a = Item("Phone", "grey pixel", locations.find("SCME").id, None, t - timedelta(hours=3), t - timedelta(hours=2))
+    b = Item("Phone", "grey pixel", locations.find("SMME").id, None, t - timedelta(hours=1), t)
+    assert config.MAX_PLACE_DISTANCE_M == 0 and passes_filters(a, b)
+
+
+def test_found_before_the_loss_is_penalised_much_harder_than_after():
+    from app.ai import ranker
+    base, late, early = ranker.score_many([_pair(time_gap_h=0.0), _pair(time_gap_h=12.0), _pair(time_gap_h=0.0, early_h=12.0)])
+    assert early < late < base
+    assert base - late < 0.05  # found 12 h after the loss: normal, a small nudge
+    assert early < base * 0.6  # found report ends 12 h before the loss started: cut hard
+    assert ranker.score_many([_pair(time_gap_h=0.0, early_h=0.5)])[0] == base  # clock slack, no penalty
+
+
+def test_found_before_the_loss_is_kept_a_day_then_dropped():
+    from app.ai.features import Item, compute, passes_filters
+    t = now()
+    lost = Item("Phone", "grey pixel", None, None, t - timedelta(hours=2), t)
+    found = Item("Phone", "grey pixel", None, None, t - timedelta(hours=8), t - timedelta(hours=7))
+    assert passes_filters(lost, found) and compute(lost, found)["early_h"] == 5.0
+    too_early = Item("Phone", "grey pixel", None, None, t - timedelta(days=3), t - timedelta(days=2, hours=23))
+    assert not passes_filters(lost, too_early)
+
+
+def test_photo_leads_when_both_have_one_and_text_when_not():
+    from app.ai.features import combine
+    photos_alike = _pair(has_image_pair=1.0, image_sim=0.92)
+    photos_differ = _pair(has_image_pair=1.0, image_sim=0.55)
+    assert combine(0.7, photos_alike) > combine(0.7, photos_differ)  # same forest score, the photo decides
+    assert combine(0.7, photos_alike, lead_weight=0) == combine(0.7, photos_differ, lead_weight=0)
+    words_shared, words_differ = _pair(keyword_overlap=0.9), _pair(keyword_overlap=0.1)  # no photo pair: text leads
+    assert combine(0.7, words_shared) > combine(0.7, words_differ)
+
+
+def test_evaluation_can_read_the_live_database(tmp_path):
+    from app.db import Match
+    from scripts.dataset import build_pairs, load_db
+    with TestClient(app) as c:
+        login(c, "dbowner@nust.edu.pk")
+        lost_a, _ = _lost(c, "Pixel phone")
+        lost_b, _ = _lost(c, "Pixel phone again")
+        login(c, "dbfinder@nust.edu.pk")
+        found_a = _found(c, "Found a pixel")
+        found_b = _found(c, "Found another phone")
+    with SessionLocal() as db:
+        db.add(Match(lost_id=lost_a, found_id=found_a, score=0.9, status="handed_over"))
+        db.commit()
+    labels = tmp_path / "labels.csv"
+    labels.write_text(f"lost_id,found_id\n{lost_b},skip\nskip,{found_b}\n")
+    lost, found = load_db(labels)
+    assert lost_b not in [L.id for L in lost]
+    la = next(L for L in lost if L.id == lost_a)
+    fa = next(F for F in found if F.id == found_a)
+    assert found_b not in [F.id for F in found]
+    assert la.object_id == fa.object_id and la.text_emb is not None
+    assert any(p[3] for p in build_pairs(lost, found))
 
 
 def test_clear_notifications():

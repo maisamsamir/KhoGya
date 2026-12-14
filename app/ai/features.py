@@ -1,4 +1,5 @@
 """Turns a (lost, found) pair into numbers the ranker can use, plus the hard filters."""
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -6,7 +7,8 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from .. import locations
-from ..config import MAX_DAYS_BETWEEN, MAX_PLACE_DISTANCE_M
+from .. import config
+from ..config import MAX_DAYS_BETWEEN
 
 FEATURES = [
     "text_sim",        # Sentence Transformer cosine of the two descriptions
@@ -21,6 +23,13 @@ FEATURES = [
     "time_gap_h",      # hours between when it was lost and when it was found (0 if overlapping)
     "lost_window_h",   # how unsure the owner is about the time
 ]
+
+# What the Random Forest is trained on: how alike the two items are. Place and time are left out on purpose
+# (see context_fit), so they can't outweigh the description and photo.
+CONTENT_FEATURES = ["text_sim", "keyword_overlap", "image_sim", "has_image_pair", "cross_sim", "has_cross"]
+CONTENT_IDX = [FEATURES.index(k) for k in CONTENT_FEATURES]
+# +1: a higher value can only raise the score, never lower it
+MONOTONIC = {"text_sim": 1, "keyword_overlap": 1, "image_sim": 1, "cross_sim": 1}
 
 STOPWORDS = set("""a an the and or of in on at to for with my i it is was this that near from by
 it's its have has had me left lost found some one black white""".split()) - {"black", "white"}
@@ -59,14 +68,16 @@ def passes_filters(lost: Item, found: Item) -> bool:
     """Hard rules applied before any ranking."""
     if lost.category != found.category and "Other" not in (lost.category, found.category):
         return False
-    # An item can't be found before it was lost (1 hour slack for clock mistakes)
-    if found.time_to < lost.time_from - timedelta(hours=1):
+    # An item can't be found before it was lost. A few hours early is kept but scored down hard
+    # (see early_fit), since people misremember times; further than EARLY_SLACK_H it's dropped.
+    if found.time_to < lost.time_from - timedelta(hours=max(config.EARLY_GRACE_H, config.EARLY_SLACK_H)):
         return False
     if found.time_from > lost.time_to + timedelta(days=MAX_DAYS_BETWEEN):
         return False
-    d = locations.place_distance_m(lost.loc_from, lost.loc_to, found.loc_from, found.loc_to)
-    if d is not None and d > MAX_PLACE_DISTANCE_M:
-        return False
+    if config.MAX_PLACE_DISTANCE_M > 0:
+        d = locations.place_distance_m(lost.loc_from, lost.loc_to, found.loc_from, found.loc_to)
+        if d is not None and d > config.MAX_PLACE_DISTANCE_M:
+            return False
     return True
 
 
@@ -106,11 +117,64 @@ def compute(lost: Item, found: Item) -> dict:
     gap = (found.time_from - lost.time_to).total_seconds() / 3600
     f["time_gap_h"] = float(min(max(gap, 0.0), 24 * MAX_DAYS_BETWEEN))
     f["lost_window_h"] = float(min(max((lost.time_to - lost.time_from).total_seconds() / 3600, 0.0), 24 * 14))
+    # hours the found report ends before the loss started (0 when it was found during or after)
+    f["early_h"] = float(max((lost.time_from - found.time_to).total_seconds() / 3600, 0.0))
     return f
 
 
 def vector(f: dict) -> list:
     return [f[k] for k in FEATURES]
+
+
+def content_vector(f: dict) -> list:
+    return [f[k] for k in CONTENT_FEATURES]
+
+
+def place_fit(f: dict) -> float | None:
+    """1 = same place, about 0.5 at 280 m, about 0.1 at 900 m. None if a place is missing."""
+    return math.exp(-f["place_dist_m"] / 400) if f.get("place_known") else None
+
+
+def time_fit(f: dict) -> float:
+    """Found after the loss, which is normal: 1 = during the lost window, 0.5 three days later, 0.25 nine days later."""
+    return 1.0 / (1.0 + f.get("time_gap_h", 0.0) / 72.0)
+
+
+def early_fit(f: dict) -> float:
+    """Found report ends before the loss started, which is suspicious: 1 within EARLY_GRACE_H hours,
+    then halves every EARLY_HALF_H hours."""
+    over = max(0.0, f.get("early_h", 0.0) - config.EARLY_GRACE_H)
+    return 0.5 ** (over / max(config.EARLY_HALF_H, 1e-6))
+
+
+def context_fit(f: dict) -> float:
+    """How well place and time fit, 0-1. An unknown place counts as neutral (0.5)."""
+    p = place_fit(f)
+    return ((0.5 if p is None else p) + time_fit(f)) / 2
+
+
+def lead_alike(f: dict) -> float:
+    """How alike the strongest evidence says the items are, 0-1: the photos when both reports have one,
+    otherwise the description (meaning and shared words)."""
+    if f.get("has_image_pair"):
+        return _scale(f["image_sim"], 0.5, 0.95)
+    return (_scale(f.get("text_sim", 0.0), 0.2, 0.9) + min(1.0, f.get("keyword_overlap", 0.0))) / 2
+
+
+def lead(content: float, f: dict, weight: float | None = None) -> float:
+    """Blend the forest's score with lead_alike: photos lead when both sides have one, the description otherwise."""
+    b = config.LEAD_WEIGHT if weight is None else weight
+    return (1.0 - b) * content + b * lead_alike(f)
+
+
+def combine(content: float, f: dict, weight: float | None = None, lead_weight: float | None = None) -> float:
+    """Final match score from the forest's description/photo score:
+    1. lean on the photo (both have one) or the description (otherwise), see lead();
+    2. place and time can lower it by at most `weight` (CONTEXT_WEIGHT);
+    3. a found report filed before the loss is cut by up to EARLY_WEIGHT more."""
+    w = config.CONTEXT_WEIGHT if weight is None else weight
+    early = 1.0 - config.EARLY_WEIGHT * (1.0 - early_fit(f))
+    return lead(content, f, lead_weight) * (1.0 - w + w * context_fit(f)) * early
 
 
 def reasons(f: dict, lost: Item, found: Item) -> list:
@@ -144,7 +208,10 @@ def reasons(f: dict, lost: Item, found: Item) -> list:
         elif f["same_zone"]:
             out.append("Found in the same part of campus")
     gap = f["time_gap_h"]
-    if gap <= 0.01:
+    early = f.get("early_h", 0.0)
+    if early > config.EARLY_GRACE_H:
+        out.append(f"Reported found {max(1, round(early))} h before you say you lost it")
+    elif gap <= 0.01:
         out.append("Found during the time you lost it")
     elif gap < 24:
         out.append(f"Found {max(1, round(gap))} h after you lost it")
@@ -160,7 +227,7 @@ def _scale(x: float, lo: float, hi: float) -> float:
 def breakdown(f: dict) -> list:
     """How well each signal fits, 0–1, for the "Why this match" bars: (label, value or None, note).
 
-    The ranker combines these non-linearly, so these show the strength of each signal, not exact shares."""
+    The match % comes from the description and photo; place and time only nudge it, so these aren't exact shares."""
     if not f:
         return []
     img = _scale(f["image_sim"], 0.5, 0.95) if f.get("has_image_pair") else None
@@ -179,11 +246,14 @@ def breakdown(f: dict) -> list:
     desc = max(f.get("text_sim", 0.0), f.get("keyword_overlap", 0.0))
     if f.get("place_known"):
         d = f["place_dist_m"]
-        place, pnote = 1.0 - _scale(d, 0, 900), ("same place" if d <= 30 else f"about {int(round(d, -1))} m apart")
+        place, pnote = place_fit(f), ("same place" if d <= 30 else f"about {int(round(d, -1))} m apart")
     else:
         place, pnote = None, "place not given"
     gap = f.get("time_gap_h", 0.0)
-    time = 1.0 / (1.0 + gap / 24.0)
-    tnote = "same time window" if gap <= 0.01 else (f"{max(1, round(gap))} h later" if gap < 24 else f"{round(gap / 24)} day(s) later")
+    time = time_fit(f) * early_fit(f)
+    early = f.get("early_h", 0.0)
+    tnote = (f"found {max(1, round(early))} h before the loss" if early > config.EARLY_GRACE_H else
+             "same time window" if gap <= 0.01 else
+             (f"{max(1, round(gap))} h later" if gap < 24 else f"{round(gap / 24)} day(s) later"))
     return [("Photo", photo, note), ("Description", max(0.0, min(1.0, desc)), "wording compared"),
             ("Place", place, pnote), ("Time", time, tnote)]
