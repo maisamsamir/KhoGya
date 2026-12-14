@@ -98,8 +98,7 @@ ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split("
 # Shown on the Help page and sent a copy of every support request. Defaults to the first admin.
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "").strip() or (ADMIN_EMAILS[0] if ADMIN_EMAILS else "")
 # The public contact address shown in the footer and on the Help page: KhoGya's own mailbox, not a person's.
-# Defaults to the address KhoGya sends email from.
-CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip() or ("" if EMAIL_FROM.endswith("@example.com") else EMAIL_FROM)
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip() or "khogya.nust@gmail.com"
 SUPPORT_TOPICS = ["Can't sign in / no code email", "Problem with a report", "Problem with a match or claim",
                   "False claim or misuse", "Bug or something not working", "Other"]
 

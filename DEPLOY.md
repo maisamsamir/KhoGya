@@ -26,7 +26,7 @@ which fit in that memory. Database and photos live on Supabase, emails go throug
    - `BREVO_API_KEY`, `EMAIL_FROM` from Brevo
    - `ADMIN_EMAILS`: your NUST email(s), comma-separated (gives access to /admin)
    - `SUPPORT_EMAIL` (optional): where support requests are emailed. Defaults to the first admin email.
-   - `CONTACT_EMAIL` (optional): the public KhoGya address shown in the footer and on the Help page. Defaults to `EMAIL_FROM`.
+   - `CONTACT_EMAIL` (optional): the public KhoGya address shown in the footer and on the Help page. Defaults to khogya.nust@gmail.com.
 3. Click Apply. The first build takes ~5 minutes (it downloads the AI models once).
 4. Every push to `main` on GitHub redeploys automatically.
 
