@@ -115,9 +115,27 @@
       note.textContent = !files.length || MAX === 1 ? "" : left > 0 ? `${files.length} added. You can add ${left} more.` : `That's the maximum of ${MAX} photos.`;
       inp.classList.remove("invalid"); const m = inp.nextElementSibling; if (m && m.classList.contains("field-msg")) m.remove();
     };
-    inp.addEventListener("change", () => {
-      const picked = [...inp.files].filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name));
-      const fresh = picked.filter(f => !files.some(g => g.name === f.name && g.size === f.size));
+    // Phone photos are often 3-8 MB. Shrink them in the browser to at most 1600 px (what the server keeps anyway)
+    // so they upload in a fraction of the time. If the browser can't read a format (e.g. some HEIC), send it as is.
+    const shrink = async f => {
+      try {
+        if (!window.createImageBitmap || f.size < 400 * 1024) return f;
+        const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+        const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+        c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+        const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.85));
+        if (!blob || blob.size >= f.size) return f;
+        const out = new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+        out.origKey = f.name + ":" + f.size;
+        return out;
+      } catch (_) { return f; }
+    };
+    const keyOf = f => f.origKey || (f.name + ":" + f.size);
+    inp.addEventListener("change", async () => {
+      const picked0 = [...inp.files].filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name));
+      const fresh0 = picked0.filter(f => !files.some(g => keyOf(g) === f.name + ":" + f.size));
+      const fresh = await Promise.all(fresh0.map(shrink));
       const space = Math.max(0, room() - files.length);
       files = MAX === 1 ? fresh.slice(0, 1) : files.concat(fresh.slice(0, space));   // one-photo forms: a new pick replaces
       sync();
