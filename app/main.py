@@ -105,7 +105,7 @@ def _note_kind(text: str) -> str:
 templates.env.filters["ago"] = _ago
 templates.env.filters["note_kind"] = _note_kind
 from .ai.features import breakdown as _breakdown  # noqa: E402
-templates.env.filters["why"] = lambda m: _breakdown(json.loads(m.features_json or "{}"))
+templates.env.filters["why"] = lambda m: _breakdown(json.loads(m.features_json or "{}"), json.loads(m.reasons_json or "[]"))
 # 03001234567 -> 923001234567 for WhatsApp links
 templates.env.filters["regex_pk"] = lambda d: ("92" + d[1:]) if d.startswith("0") else d
 

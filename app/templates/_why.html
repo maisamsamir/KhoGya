@@ -10,6 +10,8 @@
     <span class="why-note">{{ note }}</span>
   </div>
   {% endfor %}
-  <p class="why-foot">Each bar shows how strongly one clue points to a match. The match % comes from the description and photo. Place and time only nudge it a little, so it isn't their average.</p>
+  <p class="why-foot">The match % mostly comes from the photo and description rows. Place and time can only lower it a little.</p>
 </div>
+{% else %}
+<ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
 {% endif %}
