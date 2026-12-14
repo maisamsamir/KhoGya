@@ -35,13 +35,14 @@
 </div>
 
 <section class="box">
-  <div class="box-head"><h2>Matching accuracy: top-3</h2>{% if evaluation %}<span class="muted">{{ evaluation.label }} · {{ evaluation.n }} lost items with a true match</span>{% endif %}</div>
+  <div class="box-head"><h2>Matching accuracy</h2>{% if evaluation %}<span class="muted">tested on {{ evaluation.n }} {{ evaluation.label }}</span>{% endif %}</div>
   {% if evaluation %}
+  <p class="muted small">How often the right item is the first suggestion.</p>
   {% for row in evaluation.rows %}
-  <div class="srow wide"><span>{{ row.name }}</span><div class="track"><div class="fill {{ 'base' if 'Keyword' in row.name else 'ok' }}" style="width:{{ (row.top3 * 100)|round|int }}%"></div></div><b>{{ (row.top3 * 100)|round|int }}%</b></div>
+  <div class="srow wide"><span>{{ row.name }}</span><div class="track"><div class="fill {{ 'base' if row.base else 'ok' }}" style="width:{{ (row.top1 * 100)|round|int }}%"></div></div><b>{{ (row.top1 * 100)|round|int }}%</b></div>
   {% endfor %}
-  {% else %}<p class="muted">No evaluation yet. Run <code>python -m scripts.evaluate --data eval/real</code> and redeploy.</p>{% endif %}
-  <p class="muted small">Ranker in use: {{ stats.ranker }}.</p>
+  <p class="muted small">{% if evaluation.margin is not none %}On average the right item scores {{ (evaluation.margin * 100)|round|int }} points above the closest wrong one. {% endif %}{% if evaluation.no_match[1] %}"No confident match" was correct for {{ ((evaluation.no_match[0] or 0) * evaluation.no_match[1])|round|int }} of {{ evaluation.no_match[1] }} item{{ 's' if evaluation.no_match[1] != 1 }} nobody found.{% endif %}</p>
+  {% else %}<p class="muted">No evaluation yet. Run <code>python -m scripts.evaluate --db --labels eval/live/labels.csv</code> and redeploy.</p>{% endif %}
 </section>
 
 <section class="box">

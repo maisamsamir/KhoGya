@@ -1171,14 +1171,25 @@ def admin_photo(pid: int, request: Request, user=Depends(admin_required), db=Dep
 
 
 def _load_eval():
-    """Latest evaluation results, real data preferred over the demo sample."""
-    for name, label in (("real", "your real objects"), ("sample", "demo sample (made-up data)")):
+    """Latest evaluation results: the live app's confirmed items, else the team's test objects, else the demo sample.
+    Shows how often the right item comes first, for keyword search vs KhoGya, plus the safety margin."""
+    for name, label in (("live", "real items from the app"), ("real", "your test objects"), ("sample", "demo sample")):
         f = config.ROOT_DIR / "eval" / name / "results.json"
-        if f.exists():
-            try:
-                res = json.loads(f.read_text())["results"]
-            except Exception:
-                continue
-            rows = [{"name": k, "top1": v["top1"], "top3": v["top3"]} for k, v in res.items() if "users" not in k]
-            return {"label": label, "rows": rows, "n": next(iter(res.values()))["lost_with_match"]}
+        if not f.exists():
+            continue
+        try:
+            data = json.loads(f.read_text())
+            res = data["results"]
+        except Exception:
+            continue
+        base = res.get("Keyword search (baseline)")
+        ours = next((v for k, v in res.items() if "shown to users" in k), None)
+        if not base or not ours:
+            continue
+        margin = next((v.get("margin_avg") for k, v in data.get("context_sweep", {}).items()
+                       if abs(float(k) - config.CONTEXT_WEIGHT) < 1e-9), None)
+        return {"label": label, "n": ours["lost_with_match"], "margin": margin,
+                "no_match": (ours.get("no_match_correct"), ours.get("lost_without_match")),
+                "rows": [{"name": "Keyword search", "top1": base["top1"], "top3": base["top3"], "base": True},
+                         {"name": "KhoGya", "top1": ours["top1"], "top3": ours["top3"], "base": False}]}
     return None
