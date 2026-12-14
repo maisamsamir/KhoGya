@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import select
 
 from app import auth, locations
 from app.db import now
@@ -17,6 +18,14 @@ def png(color):
 PASSWORD = "campus-pass-42"
 
 
+def _free_cms_id():
+    """A CMS ID no account uses yet. Random hash-based IDs collided now and then, so the profile wasn't saved."""
+    from app.db import SessionLocal, User
+    with SessionLocal() as db:
+        used = {int(x) for x in db.scalars(select(User.cms_id)) if x and x.isdigit()}
+    return str(max(used | {700000}) + 1)
+
+
 def login(c, email, setup=True):
     """Sign up with an emailed code and (optionally) finish the profile setup."""
     page = c.get("/signup").text
@@ -27,7 +36,7 @@ def login(c, email, setup=True):
     if setup and "Set up your profile" in r.text:
         c.post("/welcome", data={"csrf": csrf, "name": email.split("@")[0].replace(".", " ").title() + " Student",
                                  "phone": "0300 1234567", "school": "SEECS", "program": "BSCS", "batch": "2022",
-                                 "cms_id": str(400000 + abs(hash(email)) % 99999),
+                                 "cms_id": _free_cms_id(),
                                  "password": PASSWORD, "password2": PASSWORD})
     return csrf
 

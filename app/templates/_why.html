@@ -10,7 +10,6 @@
     <span class="why-note">{{ note }}</span>
   </div>
   {% endfor %}
-  <p class="why-foot">The match % mostly comes from the photo and description rows. Place and time can only lower it a little.</p>
 </div>
 {% else %}
 <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>

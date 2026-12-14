@@ -19,7 +19,9 @@ def _lost(c, title, place="C3", hours=3, **extra):
             "time_to": fmt(t - timedelta(hours=hours - 1))}
     data.update(extra)
     r = c.post("/report/lost", data=data, follow_redirects=True)
-    return int(re.search(r"/reports/(\d+)", str(r.url)).group(1)), r
+    m = re.search(r"/reports/(\d+)", str(r.url))
+    assert m, (r.status_code, str(r.url), re.findall(r"class=\"flash[^>]*>([^<]+)", r.text))
+    return int(m.group(1)), r
 
 
 def _found(c, title, place="C3"):
