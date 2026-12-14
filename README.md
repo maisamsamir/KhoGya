@@ -41,9 +41,11 @@ Tests: `AI_MODE=light pytest -q` (add `TEST_DATABASE_URL=postgresql://...` to ru
 2. **How alike are they?** A Random Forest looks at text similarity, keyword overlap, photo similarity and
    description-to-photo similarity, and gives a probability that it's the same item. More similar never scores lower.
    That probability is then led by the strongest evidence (`LEAD_WEIGHT`, 30%): when both reports have a photo,
-   by how alike the photos look; when either has none, by how alike the descriptions are.
+   by how alike the photos look; when either has none, by how alike the descriptions are, and more strongly
+   (`LEAD_WEIGHT_NO_PHOTO`, 60%), so an owner who has no photo of what they lost isn't punished for it.
 3. **Do place and time fit?** Distance on campus and the hours in between can lower that probability by at most
-   `CONTEXT_WEIGHT` (20%). They break ties between look-alikes, but can't bury a strong match or lift a weak one.
+   `PLACE_WEIGHT` (50%) and `TIME_WEIGHT` (15%). A few steps away costs little (90 m: about 13%), but about 300 m
+   on campus is a different place (310 m: about 40%). They can't lift a weak match.
    A route like "C3 to SINES" is the straight path between the two buildings.
    Time counts one way: being found after the loss is normal (half credit only after 3 days), but a found report
    whose time ends before the loss started is suspicious. After 1 h of slack for clock mistakes it is cut by up to

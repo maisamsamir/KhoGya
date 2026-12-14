@@ -2,7 +2,7 @@
 
 1. How alike are the two items? A Random Forest looks only at the description and photo signals
    (features.CONTENT_FEATURES) and gives a probability that they're the same item.
-2. Does place and time fit? features.combine() lowers that probability by up to PLACE_WEIGHT (35%)
+2. Does place and time fit? features.combine() lowers that probability by up to PLACE_WEIGHT (50%)
    for a far place and TIME_WEIGHT (15%) for a late find, and by COLOUR_WEIGHT when the colours
    clearly differ. These can't lift a weak description/photo match.
 

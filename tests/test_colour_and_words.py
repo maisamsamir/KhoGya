@@ -60,3 +60,18 @@ def test_far_place_costs_more():
     assert here > near > far
     assert far <= here * 0.8  # ~300 m on campus is far
     assert near >= here * 0.85
+
+
+def test_310_m_is_a_different_place():
+    here, far = (combine(0.8, _pair(place_dist_m=d)) for d in (0.0, 310.0))
+    assert far <= here * 0.65  # ~300 m on campus is a different place: at least a third off
+
+
+def test_no_photo_from_owner_is_not_punished_hard():
+    from app.ai import ranker
+    no_photo = dict(text_sim=0.9, keyword_overlap=0.7, image_sim=0.0, has_image_pair=0.0, cross_sim=0.0, has_cross=0.0,
+                    place_dist_m=0.0, place_known=1.0, same_zone=1.0, time_gap_h=1.0, lost_window_h=4.0)
+    with_photo = {**no_photo, "image_sim": 0.85, "has_image_pair": 1.0, "cross_sim": 0.28, "has_cross": 1.0}
+    a, b = ranker.score_many([no_photo, with_photo])
+    assert a >= 0.75  # a near-identical description alone is a strong match
+    assert a >= b - 0.15

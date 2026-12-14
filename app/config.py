@@ -88,16 +88,20 @@ IMAGE_MODEL = os.getenv("IMAGE_MODEL", "sentence-transformers/clip-ViT-B-32")
 RANKER_PATH = Path(os.getenv("RANKER_PATH", str(BASE_DIR / "models" / "ranker.npz")))
 MATCH_THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.35"))  # below this: "no confident match"
 # How much place and time can lower a match score. The description and photo decide the score; a far place can
-# lower it by up to PLACE_WEIGHT (35%) and a late find by up to TIME_WEIGHT (15%). Neither can lift a poor match.
-# On campus ~300 m is already far: place fit = exp(-distance / PLACE_SCALE_M), so 310 m costs about 25%.
-PLACE_WEIGHT = float(os.getenv("PLACE_WEIGHT", os.getenv("CONTEXT_WEIGHT", "0.35")))
-PLACE_SCALE_M = float(os.getenv("PLACE_SCALE_M", "250"))
+# lower it by up to PLACE_WEIGHT (50%) and a late find by up to TIME_WEIGHT (15%). Neither can lift a poor match.
+# On campus ~300 m is already a different place: place fit = 1 / (1 + (distance / PLACE_SCALE_M)^2), so a few
+# steps cost little (90 m: about 13%) but 310 m costs about 40% and 600 m about 47%.
+PLACE_WEIGHT = float(os.getenv("PLACE_WEIGHT", os.getenv("CONTEXT_WEIGHT", "0.5")))
+PLACE_SCALE_M = float(os.getenv("PLACE_SCALE_M", "150"))
 PLACE_UNKNOWN_FIT = float(os.getenv("PLACE_UNKNOWN_FIT", "0.7"))  # a report without a place: a small cut
 TIME_WEIGHT = float(os.getenv("TIME_WEIGHT", "0.15"))
 CONTEXT_WEIGHT = PLACE_WEIGHT  # older name, used by the evaluation's weight sweep
 # Lean on the strongest evidence: when both reports have photos, blend this share of the score from how alike the
 # photos look; when either has none, blend it from how alike the descriptions are. 0 = the forest alone.
 LEAD_WEIGHT = float(os.getenv("LEAD_WEIGHT", "0.3"))
+# Without a photo pair (usually the owner has no photo of what they lost) the forest can't get past ~0.7, so the
+# description leads more: this share of the score comes from the bars, and a photo-fit bar counts half.
+LEAD_WEIGHT_NO_PHOTO = float(os.getenv("LEAD_WEIGHT_NO_PHOTO", "0.6"))
 # Colour check (app/ai/colour.py): score x (1 - COLOUR_WEIGHT x (1 - colour fit)). Clearly different colours
 # (fit 0) lose COLOUR_WEIGHT; similar ones (fit COLOUR_CLOSE_FIT) lose a little. A photo's colour is used only
 # when CLIP's top colour gets at least COLOUR_PHOTO_SURE.

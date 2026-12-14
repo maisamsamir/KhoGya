@@ -171,8 +171,10 @@ def content_vector(f: dict) -> list:
 
 
 def place_fit(f: dict) -> float | None:
-    """1 = same place, about 0.7 at 90 m, 0.3 at 310 m, under 0.05 at 800 m. None if a place is missing."""
-    return math.exp(-f["place_dist_m"] / config.PLACE_SCALE_M) if f.get("place_known") else None
+    """1 = same place, about 0.75 at 90 m, 0.2 at 310 m, 0.06 at 600 m. None if a place is missing."""
+    if not f.get("place_known"):
+        return None
+    return 1.0 / (1.0 + (f["place_dist_m"] / config.PLACE_SCALE_M) ** 2)
 
 
 def time_fit(f: dict) -> float:
@@ -208,12 +210,14 @@ def photo_fit_bar(f: dict) -> float:
 
 def evidence_bars(f: dict) -> list:
     """(value, weight) of the description/photo bars shown under "Why this match". The photo-to-photo bar counts
-    double, so the photo leads when both reports have one."""
+    double, so the photo leads when both reports have one. Without a photo pair the photo-fit bar counts half, so
+    the description leads."""
     bars = []
-    if f.get("has_image_pair"):
+    pair = bool(f.get("has_image_pair"))
+    if pair:
         bars.append((_scale(f["image_sim"], 0.5, 0.95), 2.0))
     if f.get("has_cross"):
-        bars.append((photo_fit_bar(f), 1.0))
+        bars.append((photo_fit_bar(f), 1.0 if pair else 0.5))
     bars.append((max(0.0, min(1.0, f.get("text_sim", 0.0))), 1.0))
     return bars
 
@@ -225,8 +229,13 @@ def lead_alike(f: dict) -> float:
 
 
 def lead(content: float, f: dict, weight: float | None = None) -> float:
-    """Blend the forest's score with lead_alike: photos lead when both sides have one, the description otherwise."""
-    b = config.LEAD_WEIGHT if weight is None else weight
+    """Blend the forest's score with lead_alike: photos lead when both sides have one, the description otherwise.
+    Without a photo pair the blend leans further on the bars (LEAD_WEIGHT_NO_PHOTO): the forest learned that pairs
+    without photos are less certain, which would punish an owner who simply has no photo of what they lost."""
+    if weight is not None:
+        b = weight
+    else:
+        b = config.LEAD_WEIGHT if f.get("has_image_pair") else max(config.LEAD_WEIGHT, config.LEAD_WEIGHT_NO_PHOTO)
     return (1.0 - b) * content + b * lead_alike(f)
 
 
