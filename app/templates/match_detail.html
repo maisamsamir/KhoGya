@@ -11,8 +11,7 @@
     <p>{{ other.description }}</p>
     {% if other.photos %}<div class="thumbs">{% for p in other.photos %}<img src="/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
     <h3>Why we think it's a match</h3>
-    <ul class="reasons">{% for x in m.reasons_json|fromjson %}<li>{{ x }}</li>{% endfor %}</ul>
-    {% include "_why.html" %}
+        {% include "_why.html" %}
   {% else %}
     <p class="muted">Lost {{ other.time_from|dt }} to {{ other.time_to|dt }} around {{ describe_place(other.loc_from, other.loc_to) }}.</p>
     <p><b>Their description:</b> {{ other.description or '(none)' }}</p>

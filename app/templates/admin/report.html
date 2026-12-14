@@ -50,7 +50,6 @@
       <div class="mscore"><b>{{ (m.score * 100)|round|int }}%</b><span class="chip st-{{ m.status }}">{{ m.status|replace('_', ' ') }}</span></div>
     </div>
     <div class="track"><div class="fill ok" style="width:{{ (m.score * 100)|round|int }}%"></div></div>
-    {% if reasons[m.id] %}<ul class="reasons">{% for x in reasons[m.id] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
     {% include "_why.html" %}
     <dl class="meta small">
       <dt>Match #</dt><dd>{{ m.id }} · suggested {{ m.created_at|dt }}</dd>

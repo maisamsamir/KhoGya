@@ -224,36 +224,35 @@ def _scale(x: float, lo: float, hi: float) -> float:
     return max(0.0, min(1.0, (x - lo) / (hi - lo)))
 
 
-def breakdown(f: dict) -> list:
-    """How well each signal fits, 0–1, for the "Why this match" bars: (label, value or None, note).
-
-    The match % comes from the description and photo; place and time only nudge it, so these aren't exact shares."""
+def breakdown(f: dict, reasons_list: list | None = None) -> list:
+    """The "Why this match" rows: (label, value 0-1 or None, plain note). One row per clue, each with one meaning:
+    Photos = the two photos compared; Photo fit = one side's photo compared with the other side's words;
+    Description = the two descriptions compared (same % as the wording similarity), plus the words both use."""
     if not f:
         return []
-    img = _scale(f["image_sim"], 0.5, 0.95) if f.get("has_image_pair") else None
-    fit = _scale(f["cross_sim"], 0.17, 0.30) if f.get("has_cross") else None
-    if img is not None and fit is not None:
-        # two checks: do the photos look alike, and does the photo show what the other person described
-        photo = (img + fit) / 2
-        note = ("photos alike, but don't fit the description" if img >= 0.7 and fit < 0.5 else
-                "photo doesn't look alike" if img < 0.5 else "photos alike and fit the description")
-    elif img is not None:
-        photo, note = img, "photos compared"
-    elif fit is not None:
-        photo, note = fit, ("photo fits the description" if fit >= 0.5 else "photo doesn't fit the description")
-    else:
-        photo, note = None, "no photo to compare"
-    desc = max(f.get("text_sim", 0.0), f.get("keyword_overlap", 0.0))
+    rows = []
+    if f.get("has_image_pair"):
+        v = _scale(f["image_sim"], 0.5, 0.95)
+        rows.append(("Photos", v, "the two photos look alike" if v >= 0.6 else
+                     "the two photos look somewhat alike" if v >= 0.3 else "the two photos look different"))
+    if f.get("has_cross"):
+        v = _scale(f["cross_sim"], 0.17, 0.30)
+        rows.append(("Photo fit", v, "the photo shows what was described" if v >= 0.6 else
+                     "the photo partly fits the description" if v >= 0.3 else "the photo doesn't fit the description"))
+    if not rows:
+        rows.append(("Photos", None, "no photo to compare"))
+    d = max(0.0, min(1.0, f.get("text_sim", 0.0)))
+    note = "very similar" if d >= 0.75 else "fairly similar" if d >= 0.5 else "different"
+    shared = next((r.split(": ", 1)[1] for r in (reasons_list or []) if r.startswith("Both mention: ")), "")
+    rows.append(("Description", d, f"{note}; both say {shared}" if shared else note))
     if f.get("place_known"):
-        d = f["place_dist_m"]
-        place, pnote = place_fit(f), ("same place" if d <= 30 else f"about {int(round(d, -1))} m apart")
+        dist = f["place_dist_m"]
+        rows.append(("Place", place_fit(f), "same place" if dist <= 30 else f"about {int(round(dist, -1))} m apart"))
     else:
-        place, pnote = None, "place not given"
-    gap = f.get("time_gap_h", 0.0)
-    time = time_fit(f) * early_fit(f)
-    early = f.get("early_h", 0.0)
+        rows.append(("Place", None, "place not given"))
+    gap, early = f.get("time_gap_h", 0.0), f.get("early_h", 0.0)
     tnote = (f"found {max(1, round(early))} h before the loss" if early > config.EARLY_GRACE_H else
              "same time window" if gap <= 0.01 else
-             (f"{max(1, round(gap))} h later" if gap < 24 else f"{round(gap / 24)} day(s) later"))
-    return [("Photo", photo, note), ("Description", max(0.0, min(1.0, desc)), "wording compared"),
-            ("Place", place, pnote), ("Time", time, tnote)]
+             (f"found {max(1, round(gap))} h later" if gap < 24 else f"found {round(gap / 24)} day(s) later"))
+    rows.append(("Time", time_fit(f) * early_fit(f), tnote))
+    return rows
