@@ -207,7 +207,7 @@ def load_db(labels_path=None) -> tuple[list, list]:
                 else:
                     pairs.append((int(row["lost_id"]), int(row["found_id"])))
     with SessionLocal() as db:
-        reports = db.scalars(select(Report).options(selectinload(Report.photos))).all()
+        reports = db.scalars(select(Report).options(selectinload(Report.photos), selectinload(Report.user))).all()
         pairs += [(m.lost_id, m.found_id) for m in db.scalars(select(Match).where(Match.status == "handed_over"))]
         # same object: join every labelled pair into one group (a found item reported twice, say)
         group = {}
@@ -219,7 +219,7 @@ def load_db(labels_path=None) -> tuple[list, list]:
             group[root(("L", a))] = root(("F", b))
         lost, found = [], []
         for r in reports:
-            if (r.kind, r.id) in skip or r.kind not in ("lost", "found") or r.text_emb is None:
+            if (r.kind, r.id) in skip or r.user.email.endswith("@demo.seed") or r.kind not in ("lost", "found") or r.text_emb is None:
                 continue
             it = features.item_from_report(r)
             it.object_id = "-".join(map(str, root(("L" if r.kind == "lost" else "F", r.id))))

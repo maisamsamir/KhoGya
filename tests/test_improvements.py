@@ -225,3 +225,25 @@ def test_footer_shows_khogya_contact_email():
     with TestClient(app) as c:
         page = c.get("/").text
         assert "khogya.nust@gmail.com" in page and "Made by" not in page
+
+
+def test_demo_seed_adds_and_removes_sample_data():
+    from scripts import seed_demo
+    from scripts.dataset import load_db
+    from app import matching
+    with SessionLocal() as db:
+        before = matching.stats(db)
+    seed_demo.seed()
+    with SessionLocal() as db:
+        after = matching.stats(db)
+        assert after["lost"] + after["found"] - before["lost"] - before["found"] == 80
+        assert after["returned"] - before["returned"] == 22
+        from app.db import User
+        seeded_open = select(Report).join(User, Report.user_id == User.id).where(
+            User.email.like("%@demo.seed"), Report.status == "open")
+        assert not db.scalars(seeded_open).all()  # never suggested to real students
+    lost, found = load_db()
+    assert not any(x.title == "iPhone 13" for x in lost + found)  # kept out of the evaluation
+    seed_demo.remove()
+    with SessionLocal() as db:
+        assert matching.stats(db)["lost"] == before["lost"]
