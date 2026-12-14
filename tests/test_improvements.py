@@ -236,8 +236,8 @@ def test_demo_seed_adds_and_removes_sample_data():
     seed_demo.seed()
     with SessionLocal() as db:
         after = matching.stats(db)
-        assert after["lost"] + after["found"] - before["lost"] - before["found"] == 80
-        assert after["returned"] - before["returned"] == 22
+        assert after["lost"] + after["found"] - before["lost"] - before["found"] == 130
+        assert after["returned"] - before["returned"] == 50
         from app.db import User
         seeded_open = select(Report).join(User, Report.user_id == User.id).where(
             User.email.like("%@demo.seed"), Report.status == "open")

@@ -1,6 +1,6 @@
 """Fill the app with sample reports for a demo video, and remove them again afterwards.
 
-    python -m scripts.seed_demo            # add ~80 sample reports (40 lost, 40 found) and their matches
+    python -m scripts.seed_demo            # add 130 sample reports and 60 matches (50 handed back)
     python -m scripts.seed_demo --remove   # delete every sample user, report, match and notification
 
 Runs against DATABASE_URL (your .env), so it writes to the live Supabase database when that is set.
@@ -44,10 +44,10 @@ ITEMS = [
     ("Books / Notes", "Calculus notebook", "Green notebook with calculus notes, name on first page", "Green notebook full of maths notes"),
     ("Stationery / Calculator", "Casio calculator", "Casio fx-991ES Plus, grey, name scratched on the back", "Grey Casio scientific calculator"),
 ]
-PAIRS = 30          # lost/found pairs of the same item (60 reports)
-EXTRA_EACH = 10     # unmatched lost and unmatched found reports (20 reports)
+PAIRS = 60          # lost/found pairs of the same item (120 reports)
+EXTRA_EACH = 5      # unmatched lost and unmatched found reports (10 reports)
 # what happened to each pair: mostly returned
-OUTCOMES = ["handed_over"] * 22 + ["confirmed"] * 3 + ["claimed"] * 2 + ["rejected"] * 3
+OUTCOMES = ["handed_over"] * 50 + ["confirmed"] * 4 + ["claimed"] * 3 + ["rejected"] * 3
 
 
 def _users(db, rng):
@@ -82,12 +82,12 @@ def seed(seed_value=7):
         if db.scalar(select(Report.id).join(User, Report.user_id == User.id).where(User.email.like(f"%{SEED_DOMAIN}")).limit(1)):
             raise SystemExit("Sample data is already there. Run with --remove first.")
         users = _users(db, rng)
-        start = now() - timedelta(days=28)
+        start = now() - timedelta(days=42)
         made = 0
         for k in range(PAIRS):
             item, outcome = ITEMS[k % len(ITEMS)], OUTCOMES[k % len(OUTCOMES)]
             owner, finder = rng.sample(users, 2)
-            when = start + timedelta(days=rng.uniform(0, 26), hours=rng.uniform(8, 17))
+            when = start + timedelta(days=rng.uniform(0, 40), hours=rng.uniform(8, 17))
             place = rng.choice(places)
             done = outcome == "handed_over"
             lost = _report("lost", owner, item, when - timedelta(hours=rng.uniform(0.5, 6)), place,
@@ -109,7 +109,7 @@ def seed(seed_value=7):
         for k in range(EXTRA_EACH):
             for kind in ("lost", "found"):
                 item = ITEMS[rng.randrange(len(ITEMS))]
-                when = start + timedelta(days=rng.uniform(0, 26), hours=rng.uniform(8, 17))
+                when = start + timedelta(days=rng.uniform(0, 40), hours=rng.uniform(8, 17))
                 db.add(_report(kind, rng.choice(users), item, when, rng.choice(places),
                                rng.choice(["expired", "withdrawn"]), rng))
                 made += 1
