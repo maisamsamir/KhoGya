@@ -240,7 +240,7 @@ def test_demo_seed_adds_and_removes_sample_data():
         assert after["returned"] - before["returned"] == 50
         from app.db import User
         seeded_open = select(Report).join(User, Report.user_id == User.id).where(
-            User.email.like("%@demo.seed"), Report.status == "open")
+            seed_demo.is_seed_user(), Report.status == "open")
         assert not db.scalars(seeded_open).all()  # never suggested to real students
     lost, found = load_db()
     assert not any(x.title == "iPhone 13" for x in lost + found)  # kept out of the evaluation
