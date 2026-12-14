@@ -49,7 +49,7 @@ CASES = [
 @pytest.mark.parametrize("name,lk,fk", CASES, ids=[c[0] for c in CASES])
 def test_awkward_reports_match_without_errors(name, lk, fk):
     with TestClient(app) as c:
-        uid = abs(hash(name)) % 10**6
+        uid = [c[0] for c in CASES].index(name)
         login(c, f"edge.owner{uid}@seecs.edu.pk")
         lk = dict(lk); lk.setdefault("loc_from", "C3")
         if lk["loc_from"] and not lk["loc_from"].isdigit():
