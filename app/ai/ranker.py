@@ -2,9 +2,9 @@
 
 1. How alike are the two items? A Random Forest looks only at the description and photo signals
    (features.CONTENT_FEATURES) and gives a probability that they're the same item.
-2. Does place and time fit? features.combine() lowers that probability by at most CONTEXT_WEIGHT
-   (20%) when they fit badly. Place and time can break ties between look-alikes, but they can't
-   bury a strong description/photo match or lift a weak one.
+2. Does place and time fit? features.combine() lowers that probability by up to PLACE_WEIGHT (35%)
+   for a far place and TIME_WEIGHT (15%) for a late find, and by COLOUR_WEIGHT when the colours
+   clearly differ. These can't lift a weak description/photo match.
 
 The forest is stored as numpy arrays (app/models/ranker.npz, see forest.py). A default model trained on
 simulated pairs ships with the app (scripts/train_ranker.py --synthetic). Retrain it on your real

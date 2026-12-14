@@ -69,7 +69,7 @@ def test_awkward_reports_match_without_errors(name, lk, fk):
             for m in ms:
                 assert 0.0 <= m.score <= 1.0
                 rows = breakdown(json.loads(m.features_json), json.loads(m.reasons_json))
-                assert [r[0] for r in rows][-3:] == ["Description", "Place", "Time"]
+                assert [r[0] for r in rows if r[0] != "Colour"][-3:] == ["Description", "Place", "Time"]
                 assert all(v is None or 0.0 <= v <= 1.0 for _, v, _ in rows)
                 assert c.get(f"/matches/{m.id}").status_code == 200
         if name == "found two days before loss":

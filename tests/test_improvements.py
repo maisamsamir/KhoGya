@@ -130,7 +130,8 @@ def test_place_and_time_only_nudge_the_score():
     from app.ai import ranker
     near, far = ranker.score_many([_pair(), _pair(place_dist_m=2000.0, same_zone=0.0, time_gap_h=24 * 20)])
     assert far < near  # place and time still break ties between look-alikes
-    assert far >= near * (1 - config.CONTEXT_WEIGHT) - 1e-9  # but can lower a score by at most CONTEXT_WEIGHT
+    # but can lower a score by at most PLACE_WEIGHT and TIME_WEIGHT together
+    assert far >= near * (1 - config.PLACE_WEIGHT) * (1 - config.TIME_WEIGHT) - 1e-9
     assert far >= config.MATCH_THRESHOLD  # a strong description match found far away and late is still shown
     weak = ranker.score_many([_pair(text_sim=0.3, keyword_overlap=0.0, cross_sim=0.2)])[0]
     assert weak < config.MATCH_THRESHOLD  # same place and time can't lift a weak description match
@@ -176,8 +177,8 @@ def test_photo_leads_when_both_have_one_and_text_when_not():
     photos_differ = _pair(has_image_pair=1.0, image_sim=0.55)
     assert combine(0.7, photos_alike) > combine(0.7, photos_differ)  # same forest score, the photo decides
     assert combine(0.7, photos_alike, lead_weight=0) == combine(0.7, photos_differ, lead_weight=0)
-    words_shared, words_differ = _pair(keyword_overlap=0.9), _pair(keyword_overlap=0.1)  # no photo pair: text leads
-    assert combine(0.7, words_shared) > combine(0.7, words_differ)
+    similar, different = _pair(text_sim=0.85), _pair(text_sim=0.5)  # no photo pair: the description leads
+    assert combine(0.7, similar) > combine(0.7, different)
 
 
 def test_evaluation_can_read_the_live_database(tmp_path):

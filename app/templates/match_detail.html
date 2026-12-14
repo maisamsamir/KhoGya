@@ -15,7 +15,7 @@
   {% else %}
     <p class="muted">Lost {{ other.time_from|dt }} to {{ other.time_to|dt }} around {{ describe_place(other.loc_from, other.loc_to) }}.</p>
     <p><b>Their description:</b> {{ other.description or '(none)' }}</p>
-    <p><b>Detail they gave to prove it's theirs:</b> {{ m.claim_note }}</p>
+    {% if m.claim_note %}<p><b>Detail they gave to prove it's theirs:</b> {{ m.claim_note }}</p>{% endif %}
     {% if other.photos %}<div class="thumbs">{% for p in other.photos %}<img src="/photo/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
   {% endif %}
 </div>
@@ -25,7 +25,8 @@
   <h2>Is this yours?</h2>
   <p class="muted">Tell the finder one detail only the owner would know (a sticker, a scratch, the lock screen, what's inside). They'll check it before contacts are shared.</p>
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <textarea name="proof" rows="3" required minlength="5" maxlength="1000"></textarea>
+  <label>Detail only you would know <span class="muted">(optional)</span>
+  <textarea name="proof" rows="3" maxlength="1000"></textarea></label>
   <div class="actions"><button class="btn">Yes, it's mine</button>
     <button class="btn ghost" formaction="/matches/{{ m.id }}/reject" formnovalidate>Not mine</button></div>
   <p class="need-help">Not sure what to write? <a href="/help#faq-secret">What's the secret detail for?</a></p>

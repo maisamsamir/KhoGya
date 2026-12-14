@@ -59,6 +59,14 @@ def holding_photo_model():
     return contextlib.nullcontext()
 
 
+def holding_clip_text():
+    """Use around several embed_clip_text calls so the CLIP text model loads once."""
+    if AI_MODE == "onnx":
+        from . import onnx_backend
+        return onnx_backend.hold("clip_text")
+    return contextlib.nullcontext()
+
+
 def download_models():
     """Build time: fetch every model file so the server never downloads at run time."""
     if AI_MODE == "onnx":

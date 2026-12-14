@@ -776,9 +776,6 @@ def match_claim(mid: int, request: Request, proof: str = Form(""), user=Depends(
     m, role = _match_for(db, mid, user)
     if role != "owner" or m.status != "suggested":
         raise HTTPException(400, "This match can't be claimed now.")
-    if len(proof.strip()) < 5:
-        flash(request, "Add a detail only the owner would know, so the finder can check it's yours.", "err")
-        return back(f"/matches/{mid}")
     m.status, m.claim_note = "claimed", proof.strip()[:1000]
     matching.log_event(db, m, user.id, "claimed", "owner says this is their item")
     matching.notify(db, m.found.user_id, f"Someone thinks the \"{m.found.title}\" you found is theirs. Please check their details.",
