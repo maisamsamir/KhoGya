@@ -9,7 +9,7 @@
 <section class="box ticket">
   <div class="mtop">
     <div><b>#{{ t.id }} · {{ t.topic }}</b>
-      <div class="small muted">{{ t.name or 'No name' }} · <a href="mailto:{{ t.email }}?subject={{ ('Re: Khogya support #' ~ t.id)|urlencode }}">{{ t.email }}</a>
+      <div class="small muted">{{ t.name or 'No name' }} · <a href="mailto:{{ t.email }}?subject={{ ('Re: KhoGya support #' ~ t.id)|urlencode }}">{{ t.email }}</a>
         {% if not t.user_id %} · not signed in{% else %} · <a href="/admin/reports?by=email&q={{ t.email|urlencode }}">their reports</a>{% endif %}
         · {{ t.created_at|dt }}</div></div>
     <span class="chip st-{{ 'expired' if t.status == 'open' else 'resolved' }}">{{ t.status }}</span>

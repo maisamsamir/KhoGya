@@ -35,7 +35,7 @@ def add_photos(report: Report, photo_blobs: list):
 def notify(db, user_id: int, text: str, link: str, email: str | None = None):
     db.add(Notification(user_id=user_id, text=text, link=link))
     if email:
-        mailer.send(email, "Khogya: " + text, f"{text}\n\nOpen Khogya to see it privately: {config.SITE_URL}{link}\n")
+        mailer.send(email, "KhoGya: " + text, f"{text}\n\nOpen KhoGya to see it privately: {config.SITE_URL}{link}\n")
 
 
 def log_event(db, match: Match, actor_id, action: str, note: str = ""):

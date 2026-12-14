@@ -24,7 +24,7 @@
   ("Account", [
     ("password", "I forgot my password.", "On the sign-in page, choose \"Sign in with a code\". We'll email you a 6-digit code."),
     ("code-email", "I didn't get the code email.", "Check Spam or Junk, wait a minute, then ask for a new code. Still nothing? Contact support below."),
-    ("nust-email", "Why do I need a NUST email?", "So that only NUST students and staff can use Khogya."),
+    ("nust-email", "Why do I need a NUST email?", "So that only NUST students and staff can use KhoGya."),
     ("false-claim", "Someone made a false claim.", "Tell us using the support form below. Pick \"False claim or misuse\" and include the report number."),
   ]),
 ] %}
@@ -49,7 +49,7 @@
 </section>
 
 <section id="how" class="panel prose">
-  <h2>How Khogya matches items</h2>
+  <h2>How KhoGya matches items</h2>
   <ol>
     <li><b>Filters first.</b> A found item is only considered if it's in the same category, was found after the item was lost, and is within walking distance of where it was lost. Routes like "C3 to SINES" count the whole path between the two places.</li>
     <li><b>Scores.</b> For each remaining item, the AI checks how similar the descriptions are, how similar the photos are, whether a photo fits the other description, how far apart the places are on campus, whether they're in the same zone, and the time in between.</li>
@@ -69,7 +69,7 @@
 <section id="contact" class="panel">
   <h2>Contact support</h2>
   {% if sent %}
-  <div class="flash ok">Thanks! Your request #{{ sent }} reached the Khogya team. We'll reply by email{{ ' to ' ~ user.email if user }}.</div>
+  <div class="flash ok">Thanks! Your request #{{ sent }} reached the KhoGya team. We'll reply by email{{ ' to ' ~ user.email if user }}.</div>
   {% endif %}
   <p class="muted">Didn't find your answer? Send us a message and we'll reply by email.{% if support_email %} You can also write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.{% endif %}</p>
   <form method="post" action="/help/contact" data-no-enter data-err-field="{{ err_field }}" data-err-msg="{{ err_msg }}">
