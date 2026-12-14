@@ -13,10 +13,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, config, locations, mailer, matching, storage
+from . import auth, config, locations, mailer, matching, security, storage
 from .ai import embeddings
 from .db import LogEntry, Match, Notification, Photo, Report, SessionLocal, SupportTicket, User, init_db, now
 
@@ -57,6 +57,8 @@ app.add_middleware(
     same_site="lax", https_only=config.COOKIE_SECURE,
     max_age=60 * 60 * 24 * 30,
 )
+# Added last so it wraps everything: every response gets the security headers
+app.add_middleware(security.SecurityHeadersMiddleware)
 app.mount("/static", StaticFiles(directory=config.BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=config.BASE_DIR / "templates")
 templates.env.globals.update(
@@ -65,6 +67,42 @@ templates.env.globals.update(
 )
 templates.env.filters["dt"] = lambda d: d.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ") if d else ""
 templates.env.filters["fromjson"] = json.loads
+
+
+def _ago(d):
+    """'just now', '12 min ago', '3 h ago', 'Yesterday', then the date."""
+    if not d:
+        return ""
+    secs = (now() - d).total_seconds()
+    if secs < 60:
+        return "just now"
+    if secs < 3600:
+        return f"{int(secs // 60)} min ago"
+    if secs < 86400:
+        return f"{int(secs // 3600)} h ago"
+    if secs < 2 * 86400:
+        return "Yesterday"
+    return d.strftime("%d %b").lstrip("0")
+
+
+def _note_kind(text: str) -> str:
+    """Pick an icon for a notification from its wording."""
+    t = text.lower()
+    if "might be your" in t:
+        return "match"
+    if "left you a note" in t:
+        return "note"
+    if "expired" in t:
+        return "expire"
+    if "isn't your" in t or "withdrawn" in t:
+        return "nope"
+    if "please confirm" in t or "thinks the" in t:
+        return "action"
+    return "done"
+
+
+templates.env.filters["ago"] = _ago
+templates.env.filters["note_kind"] = _note_kind
 from .ai.features import breakdown as _breakdown  # noqa: E402
 templates.env.filters["why"] = lambda m: _breakdown(json.loads(m.features_json or "{}"))
 # 03001234567 -> 923001234567 for WhatsApp links
@@ -117,6 +155,32 @@ async def check_csrf(request: Request):
     form = await request.form()
     if not secrets.compare_digest(str(form.get("csrf", "")), request.session.get("csrf", "-")):
         raise HTTPException(400, "Your session expired. Go back, reload the page and try again.")
+
+
+async def login_guard(request: Request):
+    """Sign-in forms: refuse an address that has failed too often, and count a bad or missing
+    form token as a failed attempt (so scripted guessing without the form is limited too)."""
+    ip = security.client_ip(request)
+    wait = security.ip_limiter.retry_after(ip)
+    if wait:
+        raise security.TooManyAttempts(wait, request.url.path)
+    try:
+        await check_csrf(request)
+    except HTTPException:
+        security.ip_limiter.fail(ip)
+        raise
+
+
+@app.exception_handler(security.TooManyAttempts)
+async def _too_many(request: Request, exc: security.TooManyAttempts):
+    log.warning("sign-in throttled: %s %s for %ss", security.client_ip(request), exc.path, exc.retry_after)
+    flash(request, f"Too many sign-in attempts. Try again in {security.wait_text(exc.retry_after)}, "
+                   "or sign in with a code.", "err")
+    with SessionLocal() as db:
+        resp = render(request, "login.html", db, next="/", email="")
+    resp.status_code = 429
+    resp.headers["Retry-After"] = str(exc.retry_after)
+    return resp
 
 
 def flash(request: Request, msg: str, kind: str = "ok"):
@@ -208,15 +272,36 @@ def login_page(request: Request, next: str = "/", db=Depends(get_db)):
     return render(request, "login.html", db, next=_safe_next(next), email=request.session.pop("last_email", ""))
 
 
-@app.post("/login", dependencies=[Depends(check_csrf)])
+@app.post("/login", dependencies=[Depends(login_guard)])
 def login_password(request: Request, email: str = Form(...), password: str = Form(""), next: str = Form("/"),
                    db=Depends(get_db)):
+    email = email.strip().lower()[:200]
+    account = "pw:" + email
+    if security.account_limiter.retry_after(account):
+        return _needs_code(request, db, email, next)
     user, err = auth.password_login(db, email, password)
     if err:
+        security.ip_limiter.fail(security.client_ip(request))
+        if security.account_limiter.fail(account):  # same for emails with and without an account
+            err = auth.NEEDS_CODE
+        if err == auth.NEEDS_CODE:
+            return _needs_code(request, db, email, next)
         flash(request, err, "err")
-        request.session["last_email"] = email.strip()[:200]
+        request.session["last_email"] = email
         return back(f"/login?next={_safe_next(next)}")
+    security.account_limiter.success(account)
     return _start_session(request, user, _safe_next(next))
+
+
+def _needs_code(request: Request, db, email: str, next: str):
+    """After 3 wrong passwords: the password no longer works, so show the emailed-code sign-in
+    (email filled in) with 429 so scripts can see they've been stopped."""
+    flash(request, "Too many wrong passwords. For your safety, sign in with a code we email you. "
+                   "You can set a new password afterwards in your profile.", "err")
+    resp = render(request, "code_start.html", db, mode="code", next=_safe_next(next),
+                  domains=config.ALLOWED_EMAIL_DOMAINS, email=email)
+    resp.status_code = 429
+    return resp
 
 
 @app.get("/signup", response_class=HTMLResponse)
@@ -231,17 +316,19 @@ def code_page(request: Request, next: str = "/", db=Depends(get_db)):
                   domains=config.ALLOWED_EMAIL_DOMAINS, email=request.session.pop("last_email", ""))
 
 
-@app.post("/login/code", dependencies=[Depends(check_csrf)])
+@app.post("/login/code", dependencies=[Depends(login_guard)])
 def code_start(request: Request, email: str = Form(...), next: str = Form("/"), mode: str = Form("code"),
                db=Depends(get_db)):
     email = email.strip().lower()
     src = "/signup" if mode == "signup" else "/login/code"
     request.session["last_email"] = email[:200]
     if not auth.email_allowed(email):
+        security.ip_limiter.fail(security.client_ip(request))
         flash(request, "Please use your NUST email address (" + ", ".join("@" + d for d in config.ALLOWED_EMAIL_DOMAINS) + ").", "err")
         return back(src)
     code = auth.start_login(db, email)
     if code is None:
+        security.ip_limiter.fail(security.client_ip(request))
         flash(request, "Too many codes requested. Wait 15 minutes and try again.", "err")
         return back(src)
     request.session.pop("last_email", None)
@@ -259,13 +346,15 @@ def verify_page(request: Request, db=Depends(get_db)):
     return render(request, "verify.html", db, email=request.session["pending_email"])
 
 
-@app.post("/login/verify", dependencies=[Depends(check_csrf)])
+@app.post("/login/verify", dependencies=[Depends(login_guard)])
 def verify(request: Request, code: str = Form(...), db=Depends(get_db)):
     email = request.session.get("pending_email")
     user = auth.verify_login(db, email, code) if email else None
     if not user:
+        security.ip_limiter.fail(security.client_ip(request))
         flash(request, "That code is wrong or expired.", "err")
         return back("/login/verify")
+    security.account_limiter.success("pw:" + user.email)  # the password works again
     return _start_session(request, user, _safe_next(request.session.pop("next", "/")))
 
 
@@ -845,6 +934,14 @@ def notifications(request: Request, user=Depends(user_required), db=Depends(get_
         n.read = True
     db.commit()
     return resp
+
+
+@app.post("/notifications/clear", dependencies=[Depends(check_csrf)])
+def notifications_clear(request: Request, user=Depends(user_required), db=Depends(get_db)):
+    db.execute(delete(Notification).where(Notification.user_id == user.id))
+    db.commit()
+    flash(request, "Notifications cleared.")
+    return back("/notifications")
 
 
 @app.get("/api/locations")

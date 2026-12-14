@@ -42,6 +42,12 @@ SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:7860").rstrip("/")
 # Secure cookies when served over https
 COOKIE_SECURE = _bool("COOKIE_SECURE", SITE_URL.startswith("https"))
+# Where the visitor's real address comes from behind the host's proxy (first one present wins).
+# Render puts Cloudflare in front, which sets these itself; X-Forwarded-For can be faked.
+CLIENT_IP_HEADERS = [h.strip().lower() for h in os.getenv("CLIENT_IP_HEADERS", "cf-connecting-ip,true-client-ip").split(",") if h.strip()]
+# Sign-in brute-force protection: failures allowed before slowing down (see app/security.py)
+LOGIN_IP_FREE = int(os.getenv("LOGIN_IP_FREE", "20"))
+LOGIN_ACCOUNT_FREE = int(os.getenv("LOGIN_ACCOUNT_FREE", "3"))
 
 # Sign-in: only these email domains (and their subdomains) may sign in
 ALLOWED_EMAIL_DOMAINS = [
