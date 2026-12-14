@@ -94,7 +94,7 @@ def test_admin_dashboard():
     with TestClient(app) as c:
         login(c, "admin@nust.edu.pk")
         page = c.get("/admin").text
-        assert "Reports per day" in page and "Matching accuracy" in page and "Khogya Admin" in page
+        assert "Reports per day" in page and "Matching accuracy" in page and "KhoGya Admin" in page
     with TestClient(app) as c:
         login(c, "notadmin@nust.edu.pk")
         assert c.get("/admin").status_code == 404
