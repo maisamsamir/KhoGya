@@ -37,8 +37,8 @@ def start_login(db, email: str) -> str | None:
     db.add(LoginCode(email=email, code_hash=_hash(email, code),
                      expires_at=now() + timedelta(minutes=config.OTP_TTL_MINUTES)))
     db.commit()
-    mailer.send(email, f"Your Khogya sign-in code: {code}",
-                f"Your Khogya sign-in code is {code}.\nIt expires in {config.OTP_TTL_MINUTES} minutes.\n"
+    mailer.send(email, f"Your KhoGya sign-in code: {code}",
+                f"Your KhoGya sign-in code is {code}.\nIt expires in {config.OTP_TTL_MINUTES} minutes.\n"
                 "If you didn't ask for it, ignore this email.")
     return code
 

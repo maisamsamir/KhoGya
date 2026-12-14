@@ -95,7 +95,7 @@ def test_admin_dashboard():
     with TestClient(app) as c:
         login(c, "admin@nust.edu.pk")
         page = c.get("/admin").text
-        assert "Reports per day" in page and "Matching accuracy" in page and "Khogya Admin" in page
+        assert "Reports per day" in page and "Matching accuracy" in page and "KhoGya Admin" in page
     with TestClient(app) as c:
         login(c, "notadmin@nust.edu.pk")
         assert c.get("/admin").status_code == 404
@@ -217,3 +217,11 @@ def test_clear_notifications():
         assert "Notifications cleared." in r.text and "No notifications yet" in r.text
         with SessionLocal() as db:
             assert db.query(Notification).filter_by(user_id=uid).count() == 0
+
+
+def test_footer_shows_khogya_contact_email():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as c:
+        page = c.get("/").text
+        assert "khogya.nust@gmail.com" in page and "Made by" not in page

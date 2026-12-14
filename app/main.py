@@ -1,4 +1,4 @@
-"""Khogya web app: routes and pages."""
+"""KhoGya web app: routes and pages."""
 import io
 import json
 import re
@@ -51,7 +51,7 @@ def _expiry_loop():
         time.sleep(3600)
 
 
-app = FastAPI(title="Khogya", lifespan=lifespan)
+app = FastAPI(title="KhoGya", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware, secret_key=config.SECRET_KEY, session_cookie="khogya",
     same_site="lax", https_only=config.COOKIE_SECURE,
@@ -63,6 +63,7 @@ app.mount("/static", StaticFiles(directory=config.BASE_DIR / "static"), name="st
 templates = Jinja2Templates(directory=config.BASE_DIR / "templates")
 templates.env.globals.update(
     describe_place=locations.describe, categories=config.CATEGORIES, zones=locations.zones,
+    contact_email=config.CONTACT_EMAIL,
     all_locations=locations.all_locations,
 )
 templates.env.filters["dt"] = lambda d: d.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ") if d else ""
@@ -892,7 +893,7 @@ def match_handover(mid: int, request: Request, place: str = Form(""), when: str 
         matching.close_other_matches(db, m)
         matching.log_event(db, m, None, "handed_over", "both sides confirmed. Item returned.")
         matching.notify(db, other.user_id, f"Handover of \"{m.lost.title}\" is complete. Thank you!", f"/matches/{m.id}")
-        flash(request, "Handover logged. Both reports are now closed. Thanks for using Khogya!")
+        flash(request, "Handover logged. Both reports are now closed. Thanks for using KhoGya!")
     else:
         matching.notify(db, other.user_id, f"Please confirm the handover of \"{m.lost.title}\".", f"/matches/{m.id}",
                         other.user.email)
@@ -962,7 +963,7 @@ def _help_page(request, db, form=None, err=None, sent=None):
         v.update({k: str(form.get(k) or "") for k in v})
     field, msg = err or ("", "")
     resp = render(request, "help.html", db, threshold=config.MATCH_THRESHOLD, topics=config.SUPPORT_TOPICS,
-                  support_email=config.SUPPORT_EMAIL, v=v, err_field=field, err_msg=msg, sent=sent,
+                  support_email=config.CONTACT_EMAIL, v=v, err_field=field, err_msg=msg, sent=sent,
                   expire_days=matching.EXPIRE_DAYS)
     if err:
         resp.status_code = 400
@@ -999,7 +1000,7 @@ def help_contact(request: Request, name: str = Form(""), email: str = Form(""), 
     db.add(t)
     db.commit()
     if config.SUPPORT_EMAIL:
-        mailer.send(config.SUPPORT_EMAIL, f"[Khogya support #{t.id}] {topic}",
+        mailer.send(config.SUPPORT_EMAIL, f"[KhoGya support #{t.id}] {topic}",
                     f"From: {t.name or '-'} <{t.email}>\nReport #: {t.report_ref or '-'}\n\n{t.message}\n\n"
                     f"Open it in the admin console: /admin/support")
     request.session["support_sent"] = t.id

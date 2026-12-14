@@ -84,7 +84,7 @@ def test_students_dont_see_global_numbers_and_admin_is_separate():
         login(c, "admin@nust.edu.pk")
         assert "Admin console" in c.get("/").text
         dash = c.get("/admin").text
-        assert "Khogya Admin" in dash and "Matches made" in dash and "Student site" in dash
+        assert "KhoGya Admin" in dash and "Matches made" in dash and "Student site" in dash
         assert "plain.student@nust.edu.pk" in c.get("/admin/users").text
         assert c.get("/admin/reports").status_code == 200 and c.get("/admin/log").status_code == 200
 
@@ -175,7 +175,7 @@ def test_help_page_and_support_requests():
         assert r.status_code == 400 and 'data-err-field="email"' in r.text and "No code arrives at all" in r.text
         r = c.post("/help/contact", data={"csrf": csrf, "email": "visitor@seecs.edu.pk", "topic": "Can't sign in / no code email",
                                           "message": "No code arrives at all"}, follow_redirects=True)
-        assert "reached the Khogya team" in r.text
+        assert "reached the KhoGya team" in r.text
         # the honeypot drops bots silently
         c.post("/help/contact", data={"csrf": csrf, "email": "bot@x.com", "topic": "Other", "message": "spam spam spam", "website": "x"})
     with TestClient(app) as c:

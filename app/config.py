@@ -60,7 +60,7 @@ OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", "10"))
 # Email: "console" (prints the code, dev only), "brevo" (HTTPS API, works where SMTP is blocked), or "smtp"
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "console")
 EMAIL_FROM = os.getenv("EMAIL_FROM", "khogya@example.com")
-EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Khogya")
+EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "KhoGya")
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
@@ -112,6 +112,8 @@ MAX_LOST_REPORTS_PER_DAY = int(os.getenv("MAX_LOST_REPORTS_PER_DAY", "5"))
 ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
 # Shown on the Help page and sent a copy of every support request. Defaults to the first admin.
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "").strip() or (ADMIN_EMAILS[0] if ADMIN_EMAILS else "")
+# The public contact address shown in the footer and on the Help page: KhoGya's own mailbox, not a person's.
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip() or "khogya.nust@gmail.com"
 SUPPORT_TOPICS = ["Can't sign in / no code email", "Problem with a report", "Problem with a match or claim",
                   "False claim or misuse", "Bug or something not working", "Other"]
 
