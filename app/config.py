@@ -40,6 +40,9 @@ for _p in ("postgres://", "postgresql://"):
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:7860").rstrip("/")
+# A public site must not run on the built-in development key (anyone could forge sign-in cookies)
+if SITE_URL.startswith("https") and SECRET_KEY in {"dev-secret-change-me", "local-dev-only", "change-me-to-a-long-random-string"}:
+    raise RuntimeError("Set SECRET_KEY to a long random value before serving the site publicly.")
 # Secure cookies when served over https
 COOKIE_SECURE = _bool("COOKIE_SECURE", SITE_URL.startswith("https"))
 # Where the visitor's real address comes from behind the host's proxy (first one present wins).
